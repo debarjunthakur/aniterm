@@ -1,0 +1,315 @@
+// Package frames turns "line A became line B" into a short list of timed frames.
+// Shells do not compute animation themselves: they pass the before and after
+// lines here and play back whatever comes out. That keeps the logic in one
+// tested place and identical across zsh, bash, fish and PowerShell.
+package frames
+
+import (
+	"fmt"
+	"io"
+	"math"
+	"math/rand/v2"
+	"strings"
+
+	"aniterm/internal/styles"
+)
+
+const (
+	maxRunes  = 500 // longer lines are not animated
+	maxFrames = 40
+	noise     = "!<>-_\\/[]{}=+*^?#~"
+)
+
+// Frame is one line state to draw, followed by a pause.
+type Frame struct {
+	CharCursor int    // cursor position in characters
+	ByteCursor int    // cursor position in bytes (bash's READLINE_POINT)
+	DelayMs    int    // pause after drawing this frame
+	Text       string // full line contents
+}
+
+// Input is the transition to animate.
+type Input struct {
+	From   string
+	To     string
+	Cursor int // cursor in To, in characters; negative means end of line
+}
+
+// Options controls randomness. A nil Rand uses the global generator.
+type Options struct {
+	Speed float64
+	Rand  *rand.Rand
+}
+
+// Generate returns frames that take the line from In.From to In.To.
+// It returns nothing when the style is "none", the line is too long, or the
+// two lines are identical. The last frame always shows In.To.
+func Generate(kind styles.Kind, style string, in Input, opt Options) ([]Frame, error) {
+	st, err := styles.Lookup(kind, style)
+	if err != nil {
+		return nil, err
+	}
+	if st.Name == "none" || in.From == in.To {
+		return nil, nil
+	}
+	from, to := []rune(in.From), []rune(in.To)
+	if len(from)+len(to) > maxRunes {
+		return nil, nil
+	}
+	speed := opt.Speed
+	if speed <= 0 {
+		speed = 1
+	}
+	rnd := opt.Rand
+	if rnd == nil {
+		rnd = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	cursor := in.Cursor
+	if cursor < 0 || cursor > len(to) {
+		cursor = len(to)
+	}
+	g := &gen{from: from, to: to, cursor: cursor, speed: speed, rnd: rnd}
+
+	switch st.Name {
+	case "glitch":
+		g.glitch()
+	case "blink":
+		g.blink()
+	case "dissolve":
+		g.dissolve()
+	case "scramble":
+		g.scramble()
+	case "typeout":
+		g.typeout()
+	case "wipe":
+		g.wipe()
+	default:
+		return nil, fmt.Errorf("no generator for style %q", st.Name)
+	}
+	g.add(to, 0) // always finish on the exact target line
+	return g.frames, nil
+}
+
+// Write prints frames as tab-separated lines: charCursor, byteCursor, delay, text.
+// Tabs and control characters in the text are already replaced with spaces.
+func Write(w io.Writer, fs []Frame) error {
+	for _, f := range fs {
+		if _, err := fmt.Fprintf(w, "%d\t%d\t%d\t%s\n", f.CharCursor, f.ByteCursor, f.DelayMs, f.Text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type gen struct {
+	from, to []rune
+	cursor   int
+	speed    float64
+	rnd      *rand.Rand
+	frames   []Frame
+}
+
+// add records one frame. baseMs is the pause at speed 1; it is scaled by speed.
+func (g *gen) add(line []rune, baseMs float64) {
+	if len(g.frames) >= maxFrames {
+		return
+	}
+	c := g.cursor
+	if c > len(line) {
+		c = len(line)
+	}
+	ms := 0
+	if baseMs > 0 {
+		ms = int(math.Max(4, math.Round(baseMs/g.speed)))
+	}
+	g.frames = append(g.frames, Frame{
+		CharCursor: c,
+		ByteCursor: len(string(line[:c])),
+		DelayMs:    ms,
+		Text:       sanitize(string(line)),
+	})
+}
+
+// diff returns the common prefix length and the end of the differing span in both lines.
+func (g *gen) diff() (p, fromEnd, toEnd int) {
+	for p < len(g.from) && p < len(g.to) && g.from[p] == g.to[p] {
+		p++
+	}
+	s := 0
+	for s < len(g.from)-p && s < len(g.to)-p && g.from[len(g.from)-1-s] == g.to[len(g.to)-1-s] {
+		s++
+	}
+	return p, len(g.from) - s, len(g.to) - s
+}
+
+// layout is the longer of the two lines, with the span that changes in it.
+func (g *gen) layout() (line []rune, start, end int) {
+	p, fromEnd, toEnd := g.diff()
+	if len(g.to) >= len(g.from) {
+		return g.to, p, toEnd
+	}
+	return g.from, p, fromEnd
+}
+
+func (g *gen) noiseRune() rune {
+	return rune(noise[g.rnd.IntN(len(noise))])
+}
+
+// withSpan returns line with [start,end) replaced using fill.
+func withSpan(line []rune, start, end int, fill func(i int) rune) []rune {
+	out := make([]rune, len(line))
+	copy(out, line)
+	for i := start; i < end && i < len(out); i++ {
+		out[i] = fill(i)
+	}
+	return out
+}
+
+func (g *gen) glitch() {
+	line, start, end := g.layout()
+	if end <= start {
+		return
+	}
+	for round := 0; round < 2; round++ {
+		g.add(withSpan(line, start, end, func(int) rune { return g.noiseRune() }), 22)
+	}
+}
+
+func (g *gen) blink() {
+	line, start, end := g.layout()
+	if end <= start {
+		return
+	}
+	g.add(line, 70)
+	g.add(withSpan(line, start, end, func(int) rune { return ' ' }), 50)
+	g.add(line, 70)
+}
+
+func (g *gen) dissolve() {
+	line, start, end := g.layout()
+	if end <= start {
+		return
+	}
+	// Noise first, then the span thins to blanks, one step at a time.
+	g.add(withSpan(line, start, end, func(int) rune { return g.noiseRune() }), 25)
+	g.add(withSpan(line, start, end, func(i int) rune {
+		if (i-start)%2 == 0 {
+			return g.noiseRune()
+		}
+		return ' '
+	}), 25)
+	g.add(withSpan(line, start, end, func(int) rune { return ' ' }), 25)
+}
+
+// scramble resolves the changed region left to right out of noise.
+func (g *gen) scramble() {
+	p, _, _ := g.diff()
+	n := maxInt(len(g.from), len(g.to))
+	regionLen := n - p
+	if regionLen <= 0 {
+		return
+	}
+	steps := clamp(regionLen+4, 8, 24)
+	settle := make([]float64, n)
+	for i := p; i < n; i++ {
+		settle[i] = float64(i-p)/float64(regionLen)*0.7 + g.rnd.Float64()*0.3
+	}
+	for s := 1; s <= steps; s++ {
+		t := float64(s) / float64(steps)
+		line := make([]rune, n)
+		for i := 0; i < n; i++ {
+			switch {
+			case i < p:
+				line[i] = g.to[i]
+			case t >= settle[i]:
+				if i < len(g.to) {
+					line[i] = g.to[i]
+				} else {
+					line[i] = ' '
+				}
+			default:
+				line[i] = g.noiseRune()
+			}
+		}
+		g.add(line, 26)
+	}
+}
+
+// typeout erases from the current line down to the common prefix, then types the rest.
+func (g *gen) typeout() {
+	p, _, _ := g.diff()
+	if len(g.from) > p {
+		chunk := maxInt(1, ceilDiv(len(g.from)-p, 10))
+		for k := len(g.from); k > p; k -= chunk {
+			keep := maxInt(p, k-chunk)
+			g.add(g.from[:keep], 18)
+		}
+	}
+	if len(g.to) > p {
+		chunk := maxInt(1, ceilDiv(len(g.to)-p, 16))
+		for k := p + chunk; ; k += chunk {
+			if k > len(g.to) {
+				k = len(g.to)
+			}
+			g.add(g.to[:k], 28)
+			if k == len(g.to) {
+				break
+			}
+		}
+	}
+}
+
+// wipe reveals the new line from the left, replacing the old one as it goes.
+func (g *gen) wipe() {
+	p, _, _ := g.diff()
+	n := maxInt(len(g.from), len(g.to))
+	steps := clamp(n-p, 6, 16)
+	for s := 1; s <= steps; s++ {
+		k := p + ceilDiv((n-p)*s, steps)
+		line := make([]rune, n)
+		for i := 0; i < n; i++ {
+			src := g.from
+			if i < k {
+				src = g.to
+			}
+			if i < len(src) {
+				line[i] = src[i]
+			} else {
+				line[i] = ' '
+			}
+		}
+		g.add(line, 24)
+	}
+}
+
+// sanitize keeps the line on one row: control characters become spaces and
+// the rune count stays the same, so cursor positions stay valid.
+func sanitize(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func ceilDiv(a, b int) int {
+	return (a + b - 1) / b
+}
