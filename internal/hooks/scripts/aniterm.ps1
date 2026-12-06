@@ -1,12 +1,18 @@
 # aniterm: animated line editing for PowerShell (PSReadLine).
 # Written by `aniterm install`. Local edits are overwritten on reinstall.
-# Not yet verified on a real PowerShell install; see the README.
 
 if ($Host.Name -ne 'ConsoleHost' -or [Console]::IsInputRedirected) { return }
 $script:AnitermBin = '__ANITERM_BIN__'
 if (-not (Test-Path -LiteralPath $script:AnitermBin)) { return }
 if (-not (Get-Module -ListAvailable PSReadLine)) { return }
 $script:AnitermLast = [DateTime]::MinValue
+
+function script:Set-AnitermLine([string]$Text, [int]$Cursor) {
+    $line = $null; $pos = $null
+    [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$pos)
+    [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, $Text)
+    [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($Cursor)
+}
 
 function script:Invoke-AnitermPlay([string]$Kind, [string]$From, [string]$To, [int]$Cursor) {
     $payload = "$From`n$To`n$Cursor`n"
@@ -15,8 +21,7 @@ function script:Invoke-AnitermPlay([string]$Kind, [string]$From, [string]$To, [i
         $parts = $line -split "`t", 4
         if ($parts.Count -lt 4) { continue }
         $text = $parts[3]
-        [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferLength(), $text)
-        [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition([int]$parts[0])
+        Set-AnitermLine $text ([int]$parts[0])
         $ms = [int]$parts[2]
         if ($ms -gt 0) { Start-Sleep -Milliseconds $ms }
     }
@@ -32,14 +37,12 @@ function script:Invoke-AnitermRun([string]$Kind, [scriptblock]$Action) {
     $to = $line; $toCursor = $cursor
     if ($to -ne $from -and ((Get-Date) - $script:AnitermLast).TotalMilliseconds -gt 40) {
         if ($Kind -ne 'completion' -or $to.StartsWith($from)) {
-            [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $to.Length, $from)
-            [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($fromCursor)
+            Set-AnitermLine $from $fromCursor
             Invoke-AnitermPlay $Kind $from $to $toCursor
             $script:AnitermLast = Get-Date
         }
     }
-    [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferLength(), $to)
-    [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($toCursor)
+    Set-AnitermLine $to $toCursor
 }
 
 Set-PSReadLineKeyHandler -Key Backspace -ScriptBlock {

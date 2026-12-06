@@ -34,7 +34,18 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: sudo apt-get update && sudo apt-get install -y zsh fish
+      - run: sudo apt-get update && sudo apt-get install -y zsh
       - run: pip install pexpect
       - run: go build -o "$RUNNER_TEMP/bin/aniterm" ./cmd/aniterm
-      - run: python3 test/shell/shell_test.py "$RUNNER_TEMP/bin/aniterm"
+      - run: python3 test/shell/shell_test.py "$RUNNER_TEMP/bin/aniterm" zsh bash
+
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: pip install pywinpty
+      - run: go build -o aniterm.exe ./cmd/aniterm
+      - run: python test/shell/pwsh_test.py aniterm.exe internal/hooks/scripts/aniterm.ps1

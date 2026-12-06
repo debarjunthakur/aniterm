@@ -41,15 +41,15 @@ aniterm edit                  # open the JSON config in $EDITOR
 | shell | typing | backspace | tab completion | up/down history | status |
 |---|---|---|---|---|---|
 | zsh | yes | yes | yes | yes | tested |
-| fish | yes | yes | yes | yes | tested |
+| fish | yes | yes | yes | yes | not covered by CI yet |
 | bash | yes | yes | no | no | tested, limited (see below) |
-| PowerShell | yes | yes | yes | yes | experimental, not yet run on Windows |
+| PowerShell | yes | yes | yes | yes | tested on PowerShell 7 and Windows PowerShell 5.1 |
 
 **Scope.** aniterm animates the shell's prompt line. Commands you type there, such as `git`, `npm` or `ssh`, are covered. Full-screen programs such as vim, nano, Claude Code or Codex draw their own screen and bypass the shell's line editor, so they are not animated.
 
 **bash.** Readline does not let a key binding call its own completion or history commands, so tab and arrow keys are not animated in bash.
 
-**PowerShell.** The hook uses the PSReadLine API. It has not yet been run on a real PowerShell install. cmd.exe is not supported.
+**PowerShell.** The hook uses the PSReadLine API. cmd.exe is not supported.
 
 ## Settings
 
@@ -92,15 +92,24 @@ Each animated keystroke starts one short process (`aniterm frames`). Measured on
 
 The hooks store the path of the binary they were installed with. If you move aniterm, run `aniterm install` again.
 
+## Uninstall
+
+```sh
+aniterm uninstall      # removes the hooks and the marked block from each rc file or profile
+```
+
+Then delete the binary: `~/.local/bin/aniterm` on Linux and macOS, or `%LOCALAPPDATA%\Programs\aniterm` on Windows (also remove that folder from your user PATH). `aniterm config` prints where the settings file is if you want it gone too.
+
 ## Development
 
 ```sh
 go test ./...                                    # unit tests
 go build -o aniterm ./cmd/aniterm
-python3 test/shell/shell_test.py ./aniterm zsh bash fish   # drives real shells in a pseudo-terminal
+python3 test/shell/shell_test.py ./aniterm zsh bash   # drives real shells in a pseudo-terminal (add fish once its test is fixed)
+python test/shell/pwsh_test.py aniterm.exe internal/hooks/scripts/aniterm.ps1   # Windows
 ```
 
-The shell tests need zsh, bash, fish, and `pip install pexpect`.
+The shell tests need zsh, bash and `pip install pexpect`; the PowerShell test needs `pip install pywinpty`.
 
 Layout:
 
