@@ -31,6 +31,9 @@ var registry = map[Kind][]Style{
 		{"glitch", "the new character flickers through noise before it settles"},
 		{"blink", "the new character blinks once"},
 		{"particles", "the new character gathers out of dust"},
+		{"blur", "the new character resolves out of a soft blur"},
+		{"spring", "the new character pops up oversized, then settles"},
+		{"tracking", "the new character lands with wide spacing that tightens"},
 		{"none", "no animation"},
 	},
 	Backspace: {
@@ -38,12 +41,17 @@ var registry = map[Kind][]Style{
 		{"blink", "the character being deleted blinks once before it goes"},
 		{"erase", "the deleted text is eaten from the right by an underscore"},
 		{"particles", "the deleted text disintegrates into dust"},
+		{"accelerate", "deleted text goes letter by letter, slow at first and then faster"},
+		{"blur", "the deleted text dissolves into a soft blur"},
 		{"none", "no animation"},
 	},
 	Completion: {
 		{"scramble", "the completed text resolves out of noise"},
 		{"typeout", "the completed text is typed out"},
 		{"particles", "the completed text gathers out of dust"},
+		{"ghost", "when you pause, the suggestion types itself in grey; Tab accepts it"},
+		{"snap", "the accepted text snaps into place with a small spring"},
+		{"keycap", "when you pause and Tab has a suggestion, a Tab keycap pulses"},
 		{"none", "no animation"},
 	},
 	History: {

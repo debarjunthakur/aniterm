@@ -1,7 +1,7 @@
 // Package frames turns "line A became line B" into a short list of timed frames.
 // Shells do not compute animation themselves: they pass the before and after
 // lines here and play back whatever comes out. That keeps the logic in one
-// tested place and identical across zsh, bash, fish and PowerShell.
+// tested place and out of the PowerShell hook.
 package frames
 
 import (
@@ -10,6 +10,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"strings"
+	"unicode"
 
 	"aniterm/internal/styles"
 )
@@ -24,7 +25,7 @@ const (
 // Frame is one line state to draw, followed by a pause.
 type Frame struct {
 	CharCursor int    // cursor position in characters
-	ByteCursor int    // cursor position in bytes (bash's READLINE_POINT)
+	ByteCursor int    // cursor position in bytes
 	DelayMs    int    // pause after drawing this frame
 	Text       string // full line contents
 }
@@ -88,11 +89,53 @@ func Generate(kind styles.Kind, style string, in Input, opt Options) ([]Frame, e
 		g.particles()
 	case "wipe":
 		g.wipe()
+	case "blur":
+		g.blur(kind == styles.Backspace)
+	case "spring":
+		g.spring()
+	case "tracking":
+		g.tracking()
+	case "accelerate":
+		g.accelerate()
+	case "snap":
+		g.snap()
+	case "ghost", "keycap": // their animation is the Hint shown before Tab
 	default:
 		return nil, fmt.Errorf("no generator for style %q", st.Name)
 	}
 	g.add(to, 0) // always finish on the exact target line
 	return g.frames, nil
+}
+
+// Hint returns the text to draw after the cursor while the user is idle and Tab
+// has a suggestion. suffix is what Tab would add. Only ghost and keycap have one.
+func Hint(style, suffix string, speed float64) []Frame {
+	rest := []rune(suffix)
+	if len(rest) == 0 || len(rest) > maxRunes {
+		return nil
+	}
+	if speed <= 0 {
+		speed = 1
+	}
+	g := &gen{speed: speed}
+	switch style {
+	case "ghost":
+		chunk := ceilDiv(len(rest), 20)
+		for k := chunk; ; k += chunk {
+			if k >= len(rest) {
+				g.add(rest, 0)
+				break
+			}
+			g.add(rest[:k], 30)
+		}
+	case "keycap":
+		for i := 0; i < 3; i++ {
+			g.add([]rune("  [Tab]  "), 250)
+			g.add([]rune(" [ Tab ] "), 250)
+		}
+		g.add([]rune("  [Tab]  "), 0)
+	}
+	return g.frames
 }
 
 // Write prints frames as tab-separated lines: charCursor, byteCursor, delay, text.
@@ -291,7 +334,7 @@ func (g *gen) wipe() {
 // the rune count stays the same, so cursor positions stay valid.
 func sanitize(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r
@@ -372,4 +415,102 @@ func (g *gen) dust(line []rune, start, end int, gather bool) {
 			}
 		}), 24)
 	}
+}
+
+// shade replaces line[start:end] with one glyph, leaving spaces alone.
+func shade(line []rune, start, end int, glyph rune) []rune {
+	return withSpan(line, start, end, func(i int) rune {
+		if line[i] == ' ' {
+			return ' '
+		}
+		return glyph
+	})
+}
+
+// blur sharpens the new span out of shade blocks, or, going out, melts the old one into them.
+func (g *gen) blur(out bool) {
+	p, fromEnd, toEnd := g.diff()
+	line, end, steps := g.to, toEnd, "░▒▓"
+	if out {
+		line, end, steps = g.from, fromEnd, "▓▒░"
+	}
+	if end <= p {
+		return
+	}
+	for _, glyph := range steps {
+		g.add(shade(line, p, end, glyph), 25)
+	}
+}
+
+// spring shows a small dot, then an oversized letter, before the real one.
+func (g *gen) spring() {
+	p, _, toEnd := g.diff()
+	if toEnd <= p {
+		return
+	}
+	g.add(shade(g.to, p, toEnd, '·'), 25)
+	g.add(withSpan(g.to, p, toEnd, func(i int) rune {
+		r := g.to[i]
+		if up := unicode.ToUpper(r); up != r || r == ' ' {
+			return up
+		}
+		return '●'
+	}), 70)
+}
+
+// spread draws the new span pushed right by lead cells, with gap cells between letters.
+func (g *gen) spread(start, end, lead, gap int, baseMs float64) {
+	line := append([]rune{}, g.to[:start]...)
+	line = append(line, []rune(strings.Repeat(" ", lead))...)
+	for i := start; i < end; i++ {
+		if i > start {
+			line = append(line, []rune(strings.Repeat(" ", gap))...)
+		}
+		line = append(line, g.to[i])
+	}
+	extra := len(line) - end
+	line = append(line, g.to[end:]...)
+	cursor := g.cursor
+	if cursor >= end {
+		g.cursor += extra
+	}
+	g.add(line, baseMs)
+	g.cursor = cursor
+}
+
+func (g *gen) tracking() {
+	p, _, toEnd := g.diff()
+	if toEnd <= p {
+		return
+	}
+	for gap := 3; gap > 0; gap-- {
+		g.spread(p, toEnd, gap, gap, 35)
+	}
+}
+
+// snap flies the new text in from the right, hits, bounces once and rests.
+func (g *gen) snap() {
+	p, _, toEnd := g.diff()
+	if toEnd <= p {
+		return
+	}
+	for _, lead := range []int{3, 1, 0, 1} {
+		g.spread(p, toEnd, lead, 0, 40)
+	}
+}
+
+// accelerate removes the deleted span from the right, waiting less after each step.
+func (g *gen) accelerate() {
+	p, fromEnd, _ := g.diff()
+	if fromEnd <= p {
+		return
+	}
+	chunk := ceilDiv(fromEnd-p, 20) // stays under maxFrames on long deletes
+	cursor, ms := g.cursor, 90.0
+	for k := fromEnd; k > p; k -= chunk {
+		g.cursor = k
+		g.add(append(append([]rune{}, g.from[:k]...), g.from[fromEnd:]...), ms)
+		ms = math.Max(12, ms*0.75)
+	}
+	g.cursor = cursor
 }

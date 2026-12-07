@@ -104,3 +104,15 @@ func TestUnknownCommand(t *testing.T) {
 		t.Errorf("code %d, stderr %q", code, errs)
 	}
 }
+
+func TestHintFramesOnlyForHintStyles(t *testing.T) {
+	useTempConfig(t)
+	if _, out, _ := runArgs(t, "git sta\ngit status\n7\n", "frames", "hint"); out != "" {
+		t.Errorf("scramble has no hint, got %q", out)
+	}
+	runArgs(t, "", "tab", "ghost")
+	_, out, _ := runArgs(t, "git sta\ngit status\n7\n", "frames", "hint")
+	if !strings.HasSuffix(out, "\ttus\n") {
+		t.Errorf("ghost hint = %q", out)
+	}
+}

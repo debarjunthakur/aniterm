@@ -1,4 +1,4 @@
-// Command aniterm adds small animations to the shell prompt line.
+// Command aniterm adds small animations to the PowerShell prompt line.
 package main
 
 import (
@@ -27,10 +27,10 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-const usage = `aniterm %s: animations for the shell prompt line
+const usage = `aniterm %s: animations for the PowerShell prompt line
 
 Usage:
-  aniterm install               add animations to your shells (zsh, bash, fish, PowerShell)
+  aniterm install               add animations to PowerShell
   aniterm uninstall             remove them again
   aniterm typing <style>        set an animation (also: backspace, tab, history)
   aniterm set <kind> <style>    same, spelled out
@@ -38,7 +38,7 @@ Usage:
   aniterm on | off              turn animations on or off
   aniterm styles                list every animation and style
   aniterm preview [kind]        show an animation in this terminal
-  aniterm status                show current settings and installed shells
+  aniterm status                show current settings and whether the hook is installed
   aniterm edit                  open the config file in $EDITOR
   aniterm config                print the config file path
   aniterm reset                 restore the default settings
@@ -122,15 +122,12 @@ func save(c config.Config, stdout, stderr io.Writer, msg string) int {
 	return 0
 }
 
-// cmdFrames is the internal entry point shell hooks call. It reads the
-// before and after lines on stdin and prints frames. Any error prints nothing
+// cmdFrames is the internal entry point the shell hook calls. It reads the
+// before and after lines on stdin and prints frames. The "hint" kind returns
+// the text to draw after the cursor before Tab is pressed. Any error prints nothing
 // and exits 0, so a broken config can never break the user's shell.
 func cmdFrames(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
-		return 0
-	}
-	kind, err := styles.ParseKind(args[0])
-	if err != nil {
 		return 0
 	}
 	cfg, err := config.Load(config.Path())
@@ -138,15 +135,33 @@ func cmdFrames(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 	from, to, cursor := readInput(stdin)
-	fs, err := frames.Generate(kind, cfg.Style(kind), frames.Input{From: from, To: to, Cursor: cursor},
-		frames.Options{Speed: cfg.Speed})
-	if err != nil {
-		return 0
+	var fs []frames.Frame
+	if args[0] == "hint" {
+		fs = frames.Hint(cfg.Style(styles.Completion), suffixOf(from, to), cfg.Speed)
+	} else {
+		kind, err := styles.ParseKind(args[0])
+		if err != nil {
+			return 0
+		}
+		fs, err = frames.Generate(kind, cfg.Style(kind), frames.Input{From: from, To: to, Cursor: cursor},
+			frames.Options{Speed: cfg.Speed})
+		if err != nil {
+			return 0
+		}
 	}
 	if err := frames.Write(stdout, fs); err != nil {
 		fmt.Fprintln(stderr, "aniterm:", err)
 	}
 	return 0
+}
+
+// suffixOf is what to holds beyond the length of from.
+func suffixOf(from, to string) string {
+	n, r := len([]rune(from)), []rune(to)
+	if n > len(r) {
+		return ""
+	}
+	return string(r[n:])
 }
 
 // readInput reads: from line, to line, cursor line (optional).
@@ -286,6 +301,13 @@ func cmdPreview(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "  %s\n", to)
 			continue
 		}
+		if k == styles.Completion {
+			for _, f := range frames.Hint(c.Style(k), suffixOf(from, to), c.Speed) {
+				fmt.Fprintf(stdout, "\r\x1b[K  %s\x1b[90m%s\x1b[0m", from, f.Text)
+				time.Sleep(time.Duration(f.DelayMs) * time.Millisecond)
+			}
+			time.Sleep(400 * time.Millisecond)
+		}
 		for _, f := range fs {
 			fmt.Fprintf(stdout, "\r\x1b[K  %s", f.Text)
 			time.Sleep(time.Duration(f.DelayMs) * time.Millisecond)
@@ -312,16 +334,11 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	for _, k := range styles.Kinds {
 		fmt.Fprintf(stdout, "%-11s %s\n", k+":", c.Style(k))
 	}
-	fmt.Fprintln(stdout, "shells:")
-	dataDir := install.DefaultDataDir()
-	for _, s := range hooks.Shells {
-		hookPath := filepath.Join(dataDir, "hooks", hooks.FileName(s))
-		status := "not installed"
-		if _, err := os.Stat(hookPath); err == nil {
-			status = "installed"
-		}
-		fmt.Fprintf(stdout, "  %-5s %s\n", s, status)
+	status := "not installed"
+	if _, err := os.Stat(filepath.Join(install.DefaultDataDir(), "hooks", hooks.FileName)); err == nil {
+		status = "installed"
 	}
+	fmt.Fprintln(stdout, "hook:    ", status)
 	return 0
 }
 
@@ -379,15 +396,15 @@ func cmdInstall(stdout, stderr io.Writer) int {
 	actions, err := install.Install(env)
 	for _, a := range actions {
 		if a.Path != "" {
-			fmt.Fprintf(stdout, "%-5s %s: %s\n", a.Shell, a.Status, a.Path)
+			fmt.Fprintf(stdout, "%s: %s\n", a.Status, a.Path)
 		} else {
-			fmt.Fprintf(stdout, "%-5s %s\n", a.Shell, a.Status)
+			fmt.Fprintln(stdout, a.Status)
 		}
 	}
 	if err != nil {
 		return fail(stderr, err.Error())
 	}
-	fmt.Fprintln(stdout, "Open a new shell to see the animations.")
+	fmt.Fprintln(stdout, "Open a new PowerShell window to see the animations.")
 	return 0
 }
 
@@ -398,7 +415,7 @@ func cmdUninstall(stdout, stderr io.Writer) int {
 	}
 	actions, err := install.Uninstall(env)
 	for _, a := range actions {
-		fmt.Fprintf(stdout, "%-5s %s: %s\n", a.Shell, a.Status, a.Path)
+		fmt.Fprintf(stdout, "%s: %s\n", a.Status, a.Path)
 	}
 	if err != nil {
 		return fail(stderr, err.Error())

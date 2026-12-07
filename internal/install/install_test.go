@@ -9,94 +9,85 @@ import (
 	"aniterm/internal/hooks"
 )
 
-func testEnv(t *testing.T, tools ...string) Env {
+func testEnv(t *testing.T) Env {
 	t.Helper()
+	t.Setenv("ZDOTDIR", "")
 	home := t.TempDir()
 	return Env{
-		Home:    home,
-		DataDir: filepath.Join(home, "data"),
-		BinPath: "/opt/with space/aniterm",
-		GOOS:    "linux",
-		LookPath: func(name string) (string, error) {
-			for _, tool := range tools {
-				if tool == name {
-					return "/usr/bin/" + name, nil
-				}
-			}
-			return "", os.ErrNotExist
-		},
+		Home:     home,
+		DataDir:  filepath.Join(home, "data"),
+		BinPath:  `C:\with space\aniterm.exe`,
+		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	}
 }
 
-func TestInstallWritesHookAndBlockOnce(t *testing.T) {
-	env := testEnv(t, "zsh", "bash")
+func writeFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestInstallOnceThenUninstallRestoresProfile(t *testing.T) {
+	env := testEnv(t)
+	profile := pwshProfiles(env)[0]
+	original := "$env:KEEP = 1\n"
+	writeFile(t, profile, original)
 	for i := 0; i < 2; i++ { // run twice to prove it is idempotent
 		if _, err := Install(env); err != nil {
 			t.Fatal(err)
 		}
 	}
-	rc, err := os.ReadFile(filepath.Join(env.Home, ".zshrc"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := strings.Count(string(rc), beginMarker); n != 1 {
+	if n := strings.Count(read(t, profile), beginMarker); n != 1 {
 		t.Errorf("expected one aniterm block, found %d", n)
 	}
-	hook, err := os.ReadFile(filepath.Join(env.DataDir, "hooks", "aniterm.zsh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(hook), "'/opt/with space/aniterm'") {
-		t.Errorf("hook does not contain the quoted binary path")
-	}
-}
-
-func TestUninstallRestoresOriginalRc(t *testing.T) {
-	env := testEnv(t, "zsh")
-	original := "export KEEP=1\nalias ll='ls -l'\n"
-	rc := filepath.Join(env.Home, ".zshrc")
-	if err := os.WriteFile(rc, []byte(original), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Install(env); err != nil {
-		t.Fatal(err)
+	if hook := read(t, filepath.Join(env.DataDir, "hooks", hooks.FileName)); !strings.Contains(hook, `'C:\with space\aniterm.exe'`) {
+		t.Error("hook does not contain the quoted binary path")
 	}
 	if _, err := Uninstall(env); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(rc)
-	if string(got) != original {
-		t.Errorf("uninstall changed the rc file:\n%q\nwant\n%q", got, original)
+	if got := read(t, profile); got != original {
+		t.Errorf("uninstall changed the profile: %q", got)
 	}
 }
 
-func TestFishUsesConfDFile(t *testing.T) {
-	env := testEnv(t, "fish")
-	if _, err := Install(env); err != nil {
-		t.Fatal(err)
-	}
-	conf := filepath.Join(env.Home, ".config", "fish", "conf.d", "aniterm.fish")
-	if !fileExists(conf) {
-		t.Fatal("fish conf.d file was not written")
-	}
-	if _, err := Uninstall(env); err != nil {
-		t.Fatal(err)
-	}
-	if fileExists(conf) {
-		t.Error("uninstall should remove the fish conf.d file")
-	}
-}
-
-func TestMissingShellsAreSkipped(t *testing.T) {
+func TestInstallRemovesOldShellIntegrations(t *testing.T) {
 	env := testEnv(t)
-	actions, err := Install(env)
-	if err != nil {
+	bashrc := filepath.Join(env.Home, ".bashrc")
+	writeFile(t, bashrc, "keep\n"+beginMarker+"\nold\n"+endMarker+"\n")
+	fish := filepath.Join(env.Home, ".config", "fish", "conf.d", "aniterm.fish")
+	writeFile(t, fish, "source x\n")
+	if _, err := Install(env); err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range actions {
-		if a.Status != "not found, skipped" {
-			t.Errorf("%s should be skipped when not installed, got %q", a.Shell, a.Status)
-		}
+	if got := read(t, bashrc); got != "keep\n" {
+		t.Errorf("bashrc = %q", got)
+	}
+	if fileExists(fish) {
+		t.Error("old fish file should be removed")
+	}
+}
+
+func TestNoPowerShellIsSkipped(t *testing.T) {
+	env := testEnv(t)
+	if _, err := Install(env); err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(pwshProfiles(env)[0]) || fileExists(filepath.Join(env.DataDir, "hooks", hooks.FileName)) {
+		t.Error("nothing should be written when PowerShell is absent")
 	}
 }
 
@@ -108,14 +99,9 @@ func TestStripBlockKeepsSurroundingText(t *testing.T) {
 	}
 }
 
-func TestRenderQuotesPathPerShell(t *testing.T) {
-	for _, s := range hooks.Shells {
-		out, err := hooks.Render(s, "/x/it's here/aniterm")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(out, "__ANITERM_BIN__") {
-			t.Errorf("%s: placeholder not replaced", s)
-		}
+func TestRenderEscapesQuotes(t *testing.T) {
+	out := hooks.Render(`C:\it's here\aniterm.exe`)
+	if strings.Contains(out, "__ANITERM_BIN__") || !strings.Contains(out, `'C:\it''s here\aniterm.exe'`) {
+		t.Error("binary path not filled in and quoted")
 	}
 }
