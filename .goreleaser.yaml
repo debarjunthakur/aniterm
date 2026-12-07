@@ -1,0 +1,33 @@
+# Builds the release artifacts that install.sh and install.ps1 download.
+# Asset names must match the scripts: aniterm_<os>_<arch>.tar.gz (zip on Windows),
+# plus checksums.txt.
+version: 2
+
+project_name: aniterm
+
+builds:
+  - id: aniterm
+    main: ./cmd/aniterm
+    binary: aniterm
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: unix
+    formats: [tar.gz]
+    name_template: "aniterm_{{ .Os }}_{{ .Arch }}"
+    files: [README.md]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  use: github
