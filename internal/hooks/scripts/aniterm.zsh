@@ -41,7 +41,7 @@ _aniterm_run() {
   zle "$orig"
   to=$BUFFER
   tcur=$CURSOR
-  if [[ $to != "$from" ]] && _aniterm_ready; then
+  if [[ $to != "$from" ]] && { [[ $kind == history ]] || _aniterm_ready; }; then
     if [[ $kind != completion || $to == "$from"* ]]; then
       BUFFER=$from
       CURSOR=$fcur

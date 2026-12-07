@@ -32,6 +32,7 @@ CASES = [
     ("backspace", ["echo TWOX", "\x7f", "\r"], "TWO", 1),
     ("history", ["echo HIST", "\r", "\x1b[A", "\r"], "HIST", 2),
     ("special chars", ["echo 'a`b;c'", "\r"], "a`b;c", 1),
+    ("repeated up", ["echo A", "\r", "echo B", "\r", "\x1b[A\x1b[A", "\r"], "A", 2),
 ]
 
 

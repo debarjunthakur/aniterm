@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	maxRunes  = 500 // longer lines are not animated
-	maxFrames = 40
-	noise     = "!<>-_\\/[]{}=+*^?#~"
+	maxRunes     = 500 // longer lines are not animated
+	maxFrames    = 40
+	noise        = "!<>-_\\/[]{}=+*^?#~"
+	particleDust = ".:'`,*"
 )
 
 // Frame is one line state to draw, followed by a pause.
@@ -81,6 +82,10 @@ func Generate(kind styles.Kind, style string, in Input, opt Options) ([]Frame, e
 		g.scramble()
 	case "typeout":
 		g.typeout()
+	case "erase":
+		g.erase()
+	case "particles":
+		g.particles()
 	case "wipe":
 		g.wipe()
 	default:
@@ -263,7 +268,7 @@ func (g *gen) typeout() {
 func (g *gen) wipe() {
 	p, _, _ := g.diff()
 	n := maxInt(len(g.from), len(g.to))
-	steps := clamp(n-p, 6, 16)
+	steps := clamp(n-p, 4, 10)
 	for s := 1; s <= steps; s++ {
 		k := p + ceilDiv((n-p)*s, steps)
 		line := make([]rune, n)
@@ -278,7 +283,7 @@ func (g *gen) wipe() {
 				line[i] = ' '
 			}
 		}
-		g.add(line, 24)
+		g.add(line, 18)
 	}
 }
 
@@ -312,4 +317,59 @@ func clamp(v, lo, hi int) int {
 
 func ceilDiv(a, b int) int {
 	return (a + b - 1) / b
+}
+
+// erase eats the deleted span from the right, one chunk per frame, leaving an underscore as the eraser.
+func (g *gen) erase() {
+	p, fromEnd, _ := g.diff()
+	if fromEnd <= p {
+		return
+	}
+	chunk := maxInt(1, ceilDiv(fromEnd-p, 10))
+	for k := fromEnd; k > p; k -= chunk {
+		lo := maxInt(p, k-chunk)
+		g.add(withSpan(g.from, lo, fromEnd, func(i int) rune {
+			if i < k {
+				return '_'
+			}
+			return ' '
+		}), 22)
+	}
+}
+
+// particles breaks the old span into dust, then gathers dust into the new span.
+func (g *gen) particles() {
+	p, fromEnd, toEnd := g.diff()
+	if fromEnd > p {
+		g.dust(g.from, p, fromEnd, false)
+	}
+	if toEnd > p {
+		g.dust(g.to, p, toEnd, true)
+	}
+}
+
+// dust animates line[start:end]: each character gets a random moment to turn
+// to dust. Disintegrating, it goes character, dust, blank; gathering, the reverse.
+func (g *gen) dust(line []rune, start, end int, gather bool) {
+	steps := clamp(end-start+3, 5, 10)
+	when := make([]float64, end-start)
+	for i := range when {
+		when[i] = g.rnd.Float64() * 0.75
+	}
+	for s := 1; s <= steps; s++ {
+		t := float64(s) / float64(steps)
+		if gather {
+			t = 1 - t
+		}
+		g.add(withSpan(line, start, end, func(i int) rune {
+			switch w := when[i-start]; {
+			case line[i] == ' ' || t < w:
+				return line[i]
+			case t < w+0.25:
+				return rune(particleDust[g.rnd.IntN(len(particleDust))])
+			default:
+				return ' '
+			}
+		}), 24)
+	}
 }

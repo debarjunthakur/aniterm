@@ -30,22 +30,27 @@ var registry = map[Kind][]Style{
 	Typing: {
 		{"glitch", "the new character flickers through noise before it settles"},
 		{"blink", "the new character blinks once"},
+		{"particles", "the new character gathers out of dust"},
 		{"none", "no animation"},
 	},
 	Backspace: {
 		{"dissolve", "the character being deleted dissolves before it goes"},
 		{"blink", "the character being deleted blinks once before it goes"},
+		{"erase", "the deleted text is eaten from the right by an underscore"},
+		{"particles", "the deleted text disintegrates into dust"},
 		{"none", "no animation"},
 	},
 	Completion: {
 		{"scramble", "the completed text resolves out of noise"},
 		{"typeout", "the completed text is typed out"},
+		{"particles", "the completed text gathers out of dust"},
 		{"none", "no animation"},
 	},
 	History: {
 		{"wipe", "the recalled command is revealed from the left"},
 		{"typeout", "the current line is erased, then the recalled command is typed out"},
 		{"scramble", "the recalled command resolves out of noise"},
+		{"particles", "the old command disintegrates into dust and the recalled one gathers out of it"},
 		{"none", "no animation"},
 	},
 }

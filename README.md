@@ -24,16 +24,21 @@ aniterm edit                  # open the JSON config in $EDITOR
 |---|---|---|
 | typing | `glitch` (default) | the new character flickers through noise before it settles |
 | typing | `blink` | the new character blinks once |
+| typing | `particles` | the new character gathers out of dust |
 | typing | `none` | no animation |
 | backspace | `dissolve` (default) | the character being deleted dissolves before it goes |
 | backspace | `blink` | the character being deleted blinks once before it goes |
+| backspace | `erase` | the deleted text is eaten from the right by an underscore |
+| backspace | `particles` | the deleted text disintegrates into dust |
 | backspace | `none` | no animation |
 | completion | `scramble` (default) | the completed text resolves out of noise |
 | completion | `typeout` | the completed text is typed out |
+| completion | `particles` | the completed text gathers out of dust |
 | completion | `none` | no animation |
 | history | `wipe` (default) | the recalled command is revealed from the left |
 | history | `typeout` | the current line is erased, then the recalled command is typed out |
 | history | `scramble` | the recalled command resolves out of noise |
+| history | `particles` | the old command disintegrates into dust and the recalled one gathers out of it |
 | history | `none` | no animation |
 
 ## Shells

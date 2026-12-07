@@ -35,7 +35,7 @@ function script:Invoke-AnitermRun([string]$Kind, [scriptblock]$Action) {
     & $Action
     [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
     $to = $line; $toCursor = $cursor
-    if ($to -ne $from -and ((Get-Date) - $script:AnitermLast).TotalMilliseconds -gt 40) {
+    if ($to -ne $from -and ($Kind -eq 'history' -or ((Get-Date) - $script:AnitermLast).TotalMilliseconds -gt 40)) {
         if ($Kind -ne 'completion' -or $to.StartsWith($from)) {
             Set-AnitermLine $from $fromCursor
             Invoke-AnitermPlay $Kind $from $to $toCursor

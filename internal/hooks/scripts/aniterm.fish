@@ -42,7 +42,7 @@ function __aniterm_run --argument-names kind action
     commandline -f $action
     set -l to (commandline)
     set -l tcur (commandline -C)
-    if test "$to" != "$from"; and __aniterm_allowed "$kind" "$from" "$to"; and __aniterm_ready
+    if test "$to" != "$from"; and __aniterm_allowed "$kind" "$from" "$to"; and begin; test "$kind" = history; or __aniterm_ready; end
         commandline -r -- "$from"
         commandline -C $fcur
         commandline -f repaint
