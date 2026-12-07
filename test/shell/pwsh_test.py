@@ -49,7 +49,10 @@ def run(shell, keys):
                 break
 
     threading.Thread(target=pump, daemon=True).start()
-    time.sleep(4)
+    deadline = time.time() + 40  # a cold Windows PowerShell can take a while to start
+    while time.time() < deadline and not any("PS " in chunk for chunk in out):
+        time.sleep(0.2)
+    time.sleep(1)
     for key in keys:
         proc.write(key)
         time.sleep(0.15)
