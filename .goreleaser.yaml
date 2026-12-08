@@ -20,7 +20,7 @@ archives:
   - id: windows
     formats: [zip]
     name_template: "aniterm_{{ .Os }}_{{ .Arch }}"
-    files: [README.md]
+    files: [README.md, LICENSE]
 
 checksum:
   name_template: checksums.txt

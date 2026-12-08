@@ -8,14 +8,14 @@ Small animations for the PowerShell prompt line. Typing, deleting, tab completio
 irm https://raw.githubusercontent.com/debarjunthakur/aniterm/main/install.ps1 | iex
 ```
 
-Open a new PowerShell window after installing. Change an animation by name, or edit the config file.
+Open a new PowerShell window after installing. In Windows Terminal, run `aniterm particles on` for the [smooth GPU effects](#smooth-effects-particles). Change an animation by name, or edit the config file.
 
 ```powershell
 aniterm typing blink          # set one animation
 aniterm tab typeout           # "tab" is an alias for completion
 aniterm speed 1.5             # 0.25 to 4, 1 is the default
 aniterm off                   # turn everything off (aniterm on turns it back on)
-aniterm preview               # watch each animation in this terminal
+aniterm preview               # watch the text-character animations in this terminal
 aniterm edit                  # open the JSON config in $EDITOR
 ```
 
@@ -75,7 +75,7 @@ Colors follow your theme. Sparks only use blank cells around the cursor, so they
 
 ## Smooth effects (particles)
 
-Every style above has a smooth version drawn by a pixel shader, in the text's own color. **Windows Terminal only.** Choosing a style from inside Windows Terminal turns its smooth version on; `aniterm particles on` turns on every effect, and `aniterm particles off` goes back to the text-character versions.
+Every animation style above has a smooth version drawn by a pixel shader, in the text's own color (the `ghost` and `keycap` pause hints stay plain text). **Windows Terminal only.** Choosing a style from inside Windows Terminal turns its smooth version on; `aniterm particles on` turns on every effect, and `aniterm particles off` goes back to the text-character versions.
 
 ```powershell
 aniterm particles on               # every effect
@@ -93,7 +93,7 @@ aniterm particles off
 | `move` | move the cursor | a smear follows the cursor |
 | `select` | select | a band of light crosses the selection |
 
-Each effect you turn on replaces that event's text animation or power effect. Colors follow your theme and `aniterm speed` applies.
+Each effect you turn on replaces that event's text animation or power effect. Text keeps its own color; the cursor smear and selection light follow your theme. `aniterm speed` applies.
 
 - Turning particles on sets `experimental.pixelShaderPath` for every profile in Windows Terminal's `settings.json` (backed up first). A pixel shader of your own is never replaced. `aniterm particles off` clears it.
 - While an effect runs, aniterm uses eight cells at the top right to tell the shader what to draw, and puts them back afterwards.
@@ -145,15 +145,16 @@ The file is at `%APPDATA%\aniterm\config.json`. `aniterm config` prints the path
   },
   "power": true,
   "theme": "dracula",
-  "opacity": 80
+  "opacity": 80,
+  "particles": ["typing", "delete", "tab", "history", "submit", "move", "select"]
 }
 ```
 
-Changes apply on the next keystroke. Nothing needs restarting. The exception: editing `theme` or `opacity` here does not change the terminal, so use the commands for those.
+Changes apply on the next keystroke. Nothing needs restarting. The exception: editing `theme`, `opacity` or `particles` here does not change Windows Terminal, so use the commands for those.
 
 ## Performance
 
-Each animated keystroke or cursor move starts one short process (`aniterm frames`), a few tens of milliseconds. Animations are skipped while keys arrive quickly, so fast typing does not wait for them.
+With text-character animations, each animated keystroke or cursor move starts one short process (`aniterm frames`), a few tens of milliseconds; they are skipped while keys arrive quickly. Smooth effects are drawn by the GPU and start no process per keystroke. Either way, fast typing does not wait for them.
 
 ## Commands
 
@@ -172,14 +173,15 @@ Each animated keystroke or cursor move starts one short process (`aniterm frames
 | `aniterm preview [kind]` | show animations in this terminal |
 | `aniterm status` | show settings and whether the hook is installed |
 | `aniterm edit` / `aniterm config` | edit the file / print its path |
-| `aniterm reset` | restore default animations (theme and opacity stay) |
+| `aniterm reset` | restore default animations and turn smooth effects off (theme and opacity stay) |
+| `aniterm version` | print the version |
 
 The hook stores the path of the binary it was installed with. If you move aniterm, run `aniterm install` again.
 
 ## Uninstall
 
 ```powershell
-aniterm uninstall      # removes the hook and the marked block from your profile
+aniterm uninstall      # removes the hook and profile block, and restores Windows Terminal
 ```
 
 Then delete `%LOCALAPPDATA%\Programs\aniterm` and remove that folder from your user PATH. `aniterm config` prints where the settings file is if you want it gone too.
@@ -217,4 +219,12 @@ The hook passes the old and new line to `aniterm frames` and plays the result. T
 
 ## License
 
-MIT
+Copyright (C) 2026 debarjunthakur.
+
+aniterm is free software under the [GNU General Public License, version 3](LICENSE) or any later version. In short:
+
+- You may use it for anything, free of charge, and change it as you like.
+- If you share it, changed or not, you must keep the copyright and license notices and offer the source code under the same license. It cannot be turned into closed-source software.
+- It comes with no warranty.
+
+The [LICENSE](LICENSE) file is the binding text. Versions up to and including 1.0.0 were published as MIT.
