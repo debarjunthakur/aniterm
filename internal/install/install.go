@@ -80,7 +80,7 @@ func Install(env Env) ([]Action, error) {
 		return append(out, Action{Status: "PowerShell profile folder not found, skipped"}), nil
 	}
 	hookPath := filepath.Join(env.DataDir, "hooks", hooks.FileName)
-	if err := os.MkdirAll(filepath.Dir(hookPath), 0o755); err != nil {
+	if _, err := WriteShader(env.DataDir); err != nil {
 		return out, err
 	}
 	if err := os.WriteFile(hookPath, []byte(hooks.Render(env.BinPath)), 0o644); err != nil {
@@ -97,6 +97,15 @@ func Install(env Env) ([]Action, error) {
 		out = append(out, Action{Path: p, Status: "installed"})
 	}
 	return out, nil
+}
+
+// WriteShader puts the particle shader next to the hook and returns its path.
+func WriteShader(dataDir string) (string, error) {
+	path := filepath.Join(dataDir, "hooks", hooks.ShaderName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	return path, os.WriteFile(path, hooks.Shader, 0o644)
 }
 
 // Uninstall removes the profile blocks and hook files.

@@ -51,11 +51,13 @@ var registry = map[Kind][]Style{
 		{"particles", "the completed text gathers out of dust"},
 		{"ghost", "when you pause, the suggestion types itself in grey; Tab accepts it"},
 		{"snap", "the accepted text snaps into place with a small spring"},
+		{"blur", "the completed text comes into focus out of a blur"},
 		{"keycap", "when you pause and Tab has a suggestion, a Tab keycap pulses"},
 		{"none", "no animation"},
 	},
 	History: {
 		{"wipe", "the recalled command is revealed from the left"},
+		{"blur", "the recalled command comes into focus out of a blur"},
 		{"typeout", "the current line is erased, then the recalled command is typed out"},
 		{"scramble", "the recalled command resolves out of noise"},
 		{"particles", "the old command disintegrates into dust and the recalled one gathers out of it"},

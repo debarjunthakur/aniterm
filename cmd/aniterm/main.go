@@ -18,10 +18,11 @@ import (
 	"aniterm/internal/hooks"
 	"aniterm/internal/install"
 	"aniterm/internal/styles"
+	"aniterm/internal/theme"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.1.0-dev"
+var version = "1.0.0-dev"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -36,6 +37,12 @@ Usage:
   aniterm set <kind> <style>    same, spelled out
   aniterm speed <n>             playback speed, 0.25 to 4 (1 is the default)
   aniterm on | off              turn animations on or off
+  aniterm power on | off        sparks, glow and cursor trails
+  aniterm particles on | off    smooth GPU effects (Windows Terminal)
+  aniterm particles <effect...> only these: typing delete tab history submit move select
+  aniterm theme                 pick a theme and opacity from a list
+  aniterm theme <name> [0-100]  set the theme (and opacity); "theme off" undoes it
+  aniterm opacity <0-100>       how solid the terminal background is
   aniterm styles                list every animation and style
   aniterm preview [kind]        show an animation in this terminal
   aniterm status                show current settings and whether the hook is installed
@@ -73,6 +80,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdSpeed(rest, stdout, stderr)
 	case "on", "off":
 		return cmdEnabled(cmd == "on", stdout, stderr)
+	case "power":
+		return cmdPower(rest, stdout, stderr)
+	case "particles":
+		return cmdParticles(rest, stdout, stderr)
+	case "theme", "themes":
+		return cmdTheme(rest, stdin, stdout, stderr)
+	case "opacity":
+		if len(rest) != 1 {
+			return fail(stderr, "usage: aniterm opacity <0-100>")
+		}
+		return cmdTheme([]string{"", rest[0]}, stdin, stdout, stderr)
 	case "status":
 		return cmdStatus(stdout, stderr)
 	case "preview":
@@ -83,7 +101,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "edit":
 		return cmdEdit(stderr)
 	case "reset":
-		return save(config.Default(), stdout, stderr, "settings restored to defaults")
+		return cmdReset(stdout, stderr)
 	case "install":
 		return cmdInstall(stdout, stderr)
 	case "uninstall":
@@ -123,8 +141,9 @@ func save(c config.Config, stdout, stderr io.Writer, msg string) int {
 }
 
 // cmdFrames is the internal entry point the shell hook calls. It reads the
-// before and after lines on stdin and prints frames. The "hint" kind returns
-// the text to draw after the cursor before Tab is pressed. Any error prints nothing
+// before and after lines on stdin and prints frames, then any power-mode effect.
+// The "hint" kind returns the text to draw after the cursor before Tab is pressed.
+// "move" and "select" have an effect only. Any error prints nothing
 // and exits 0, so a broken config can never break the user's shell.
 func cmdFrames(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
@@ -134,25 +153,42 @@ func cmdFrames(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil || !cfg.Enabled {
 		return 0
 	}
-	from, to, cursor := readInput(stdin)
+	from, to, cursor, screen := readInput(stdin)
 	var fs []frames.Frame
-	if args[0] == "hint" {
+	event := frames.Event(args[0])
+	switch args[0] {
+	case "hint":
 		fs = frames.Hint(cfg.Style(styles.Completion), suffixOf(from, to), cfg.Speed)
-	} else {
+	case "move", "select":
+	default:
 		kind, err := styles.ParseKind(args[0])
 		if err != nil {
 			return 0
 		}
+		event = frames.Event(kind)
 		fs, err = frames.Generate(kind, cfg.Style(kind), frames.Input{From: from, To: to, Cursor: cursor},
 			frames.Options{Speed: cfg.Speed})
 		if err != nil {
 			return 0
 		}
 	}
-	if err := frames.Write(stdout, fs); err != nil {
+	err = frames.Write(stdout, fs)
+	if sc, ok := frames.ParseScreen(screen); ok && cfg.Power && err == nil {
+		err = frames.WriteEffect(stdout, frames.Power(event, to, cursor, sc, paletteFor(cfg.Theme), cfg.Speed, nil))
+	}
+	if err != nil {
 		fmt.Fprintln(stderr, "aniterm:", err)
 	}
 	return 0
+}
+
+// paletteFor picks the effect colors. Without a theme they are Tornedo's.
+func paletteFor(name string) frames.Palette {
+	t, err := theme.Lookup(name)
+	if err != nil {
+		t = theme.List[0]
+	}
+	return frames.Palette{Bg: t.Bg, Accent: t.Accent, Hot: t.Red, Second: t.Cyan}
 }
 
 // suffixOf is what to holds beyond the length of from.
@@ -164,13 +200,13 @@ func suffixOf(from, to string) string {
 	return string(r[n:])
 }
 
-// readInput reads: from line, to line, cursor line (optional).
-func readInput(r io.Reader) (from, to string, cursor int) {
+// readInput reads: from line, to line, cursor line and screen line (both optional).
+func readInput(r io.Reader) (from, to string, cursor int, screen string) {
 	cursor = -1
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	var lines []string
-	for sc.Scan() && len(lines) < 3 {
+	for sc.Scan() && len(lines) < 4 {
 		lines = append(lines, strings.TrimSuffix(sc.Text(), "\r"))
 	}
 	if len(lines) > 0 {
@@ -184,7 +220,10 @@ func readInput(r io.Reader) (from, to string, cursor int) {
 			cursor = n
 		}
 	}
-	return from, to, cursor
+	if len(lines) > 3 {
+		screen = lines[3]
+	}
+	return from, to, cursor, screen
 }
 
 func cmdSet(kindArg, styleArg string, stdout, stderr io.Writer) int {
@@ -202,6 +241,7 @@ func cmdSet(kindArg, styleArg string, stdout, stderr io.Writer) int {
 	if err := c.SetStyle(kind, styleArg); err != nil {
 		return fail(stderr, err.Error())
 	}
+	smooth(&c, kind, styleArg, stderr)
 	return save(c, stdout, stderr, fmt.Sprintf("%s animation: %s", kind, styleArg))
 }
 
@@ -244,6 +284,27 @@ func cmdEnabled(on bool, stdout, stderr io.Writer) int {
 		state = "on"
 	}
 	return save(c, stdout, stderr, "animations "+state)
+}
+
+func cmdPower(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+		return fail(stderr, "usage: aniterm power on | off")
+	}
+	c, ok := loadOrFail(stderr)
+	if !ok {
+		return 1
+	}
+	c.Power = args[0] == "on"
+	return save(c, stdout, stderr, "power mode "+args[0])
+}
+
+// cmdReset restores the animation settings. The theme stays, since the terminal still has it.
+func cmdReset(stdout, stderr io.Writer) int {
+	c := config.Default()
+	if old, err := config.Load(config.Path()); err == nil {
+		c.Theme, c.Opacity = old.Theme, old.Opacity
+	}
+	return save(c, stdout, stderr, "settings restored to defaults (theme and opacity kept)")
 }
 
 func cmdStyles(args []string, stdout io.Writer) int {
@@ -334,6 +395,18 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	for _, k := range styles.Kinds {
 		fmt.Fprintf(stdout, "%-11s %s\n", k+":", c.Style(k))
 	}
+	power, name, opacity := "off", "not set", "not set"
+	if c.Power {
+		power = "on"
+	}
+	if c.Theme != "" {
+		name = c.Theme
+	}
+	if c.Opacity != nil {
+		opacity = fmt.Sprintf("%d%%", *c.Opacity)
+	}
+	fmt.Fprintf(stdout, "power:      %s\ntheme:      %s\nopacity:    %s\n", power, name, opacity)
+	fmt.Fprintf(stdout, "particles:  %s\n", particleList(c))
 	status := "not installed"
 	if _, err := os.Stat(filepath.Join(install.DefaultDataDir(), "hooks", hooks.FileName)); err == nil {
 		status = "installed"
@@ -419,6 +492,16 @@ func cmdUninstall(stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		return fail(stderr, err.Error())
+	}
+	for _, p := range theme.SettingsPaths() {
+		if err := theme.SetShader(p, ""); err != nil {
+			return fail(stderr, err.Error())
+		}
+	}
+	if c, err := config.Load(config.Path()); err == nil && (c.Theme != "" || c.Opacity != nil) {
+		if code := themeOff(c, stdout, stderr); code != 0 {
+			return code
+		}
 	}
 	fmt.Fprintln(stdout, "Done. Your settings file was kept; delete it with: rm \""+config.Path()+"\"")
 	return 0

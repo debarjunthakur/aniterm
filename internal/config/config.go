@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 
 	"aniterm/internal/styles"
 )
@@ -19,6 +21,12 @@ const (
 	MinSpeed       = 0.25
 	MaxSpeed       = 4.0
 )
+
+// Themes are the names the theme field accepts. The theme package has their colors.
+var Themes = []string{"tornedo", "mocha", "latte", "macchiato", "frappe", "nord", "tokyonight", "dracula", "gruvbox", "rosepine"}
+
+// ParticleEvents are what can be drawn with particles, each on its own.
+var ParticleEvents = []string{"typing", "delete", "tab", "history", "submit", "move", "select"}
 
 // Animations maps each kind to the chosen style name.
 type Animations struct {
@@ -34,6 +42,10 @@ type Config struct {
 	Enabled    bool       `json:"enabled"`
 	Speed      float64    `json:"speed"`
 	Animations Animations `json:"animations"`
+	Power      bool       `json:"power"`             // sparks, glow and trails at the cursor
+	Theme      string     `json:"theme,omitempty"`   // empty: the terminal's colors are left alone
+	Opacity    *int       `json:"opacity,omitempty"` // nil: left alone
+	Particles  []string   `json:"particles,omitempty"`
 }
 
 // Default returns the settings a fresh install starts with.
@@ -42,6 +54,7 @@ func Default() Config {
 		Version: CurrentVersion,
 		Enabled: true,
 		Speed:   1,
+		Power:   true,
 		Animations: Animations{
 			Typing:     styles.Default(styles.Typing),
 			Backspace:  styles.Default(styles.Backspace),
@@ -105,6 +118,17 @@ func (c Config) Validate() error {
 	if c.Speed < MinSpeed || c.Speed > MaxSpeed {
 		return fmt.Errorf("speed %g is out of range (%g to %g)", c.Speed, MinSpeed, MaxSpeed)
 	}
+	if c.Opacity != nil && (*c.Opacity < 0 || *c.Opacity > 100) {
+		return fmt.Errorf("opacity %d is out of range (0 to 100)", *c.Opacity)
+	}
+	if c.Theme != "" && !slices.Contains(Themes, c.Theme) {
+		return fmt.Errorf("unknown theme %q; choose one of: %s", c.Theme, strings.Join(Themes, ", "))
+	}
+	for _, e := range c.Particles {
+		if !slices.Contains(ParticleEvents, e) {
+			return fmt.Errorf("unknown particle effect %q; choose from: %s", e, strings.Join(ParticleEvents, ", "))
+		}
+	}
 	for _, k := range styles.Kinds {
 		if _, err := styles.Lookup(k, c.Style(k)); err != nil {
 			return err
@@ -167,7 +191,11 @@ func Save(path string, c Config) error {
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
+	return WriteAtomic(path, append(data, '\n'))
+}
+
+// WriteAtomic replaces path through a temp file and a rename, so it is never half written.
+func WriteAtomic(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.json")
 	if err != nil {
 		return err
