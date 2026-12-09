@@ -1,25 +1,40 @@
 # aniterm
 
-Small animations for the PowerShell prompt line. Typing, deleting, tab completion and up/down history each get a short effect, power mode adds sparks and cursor trails, and themes color your terminal. All of it is configured in one JSON file.
+Animations, themes and wallpapers for PowerShell on Windows.
 
-**Windows and PowerShell only.** zsh, bash, fish, Linux and macOS are not supported for now.
+- Short effects for typing, deleting, tab completion and history
+- Smooth GPU effects in Windows Terminal
+- Power mode: sparks and cursor trails
+- 50 color themes and adjustable opacity
+- Your picture as a wallpaper, as it is or as ASCII art
+
+## Install
 
 ```powershell
 irm https://raw.githubusercontent.com/debarjunthakur/aniterm/main/install.ps1 | iex
 ```
 
-Open a new PowerShell window after installing. In Windows Terminal, run `aniterm particles on` for the [smooth GPU effects](#smooth-effects-particles). Change an animation by name, or edit the config file.
+Open a new PowerShell window afterwards. Run the same command to upgrade.
+
+**Needs** PowerShell 7 or Windows PowerShell 5.1 with PSReadLine (included with both). Smooth effects, themes, opacity and wallpapers also need Windows Terminal. cmd.exe, Git Bash, Linux and macOS are not supported.
+
+## Quick start
 
 ```powershell
-aniterm typing blink          # set one animation
-aniterm tab typeout           # "tab" is an alias for completion
-aniterm speed 1.5             # 0.25 to 4, 1 is the default
-aniterm off                   # turn everything off (aniterm on turns it back on)
-aniterm preview               # watch the text-character animations in this terminal
-aniterm edit                  # open the JSON config in $EDITOR
+aniterm particles on              # smooth GPU effects
+aniterm theme dracula 85          # theme and opacity
+aniterm wallpaper desktop ascii   # desktop wallpaper as ASCII art
+aniterm typing blink              # change one animation
 ```
 
 ## Animations
+
+```powershell
+aniterm <kind> <style>    # kinds: typing, backspace, completion (or tab), history
+aniterm speed 1.5         # 0.25 to 4, default 1
+aniterm preview           # watch the text-character versions
+aniterm off               # disable (aniterm on enables)
+```
 
 | animation | style | what it does |
 |---|---|---|
@@ -52,85 +67,99 @@ aniterm edit                  # open the JSON config in $EDITOR
 | history | `particles` | the old command disintegrates into dust and the recalled one gathers out of it |
 | history | `none` | no animation |
 
-Terminals draw text in character cells, so blur, spring and tracking are made from block glyphs, capitals and spaces. In Windows Terminal the same styles are drawn smoothly by the GPU instead (see below).
+- `accelerate` shows best on **Ctrl+Backspace**, which deletes a whole word.
+- `ghost` and `keycap` appear after a half-second pause at the end of a line, when Tab has a suggestion that extends your text. Enter runs only what you typed. A slow completer (a network path, for example) can delay the next keystroke.
+- Without smooth effects, `blur`, `spring` and `tracking` are approximated with block glyphs, capitals and spaces.
 
-**Seeing them.**
+## Smooth effects
 
-- `backspace accelerate` shows best on **Ctrl+Backspace**, which deletes a whole word. A single Backspace just lingers briefly before the letter goes.
-- `tab ghost` and `tab keycap` appear when you pause for about half a second at the end of a line, and only if Tab has a suggestion that extends what you typed. The hint is painted on screen only: pressing Enter runs just what you typed. These two have no animation when Tab is pressed.
-- The pause hint runs PowerShell's Tab completion for you. A slow completer (a network path, for example) can delay the next keystroke.
-
-## Power mode
-
-On by default. `aniterm power off` turns it off and keeps the other animations.
-
-| when you | you see |
-|---|---|
-| type | the letter flashes, sparks fly off the cursor |
-| delete | a red burst |
-| move (arrows, Home, End, Ctrl+arrows) | a trail across the text the cursor jumped over |
-| select (Shift+arrows, Shift+Home/End, Ctrl+A) | a bright wave across the selection |
-
-Colors follow your theme. Sparks only use blank cells around the cursor, so they never cover text, and there are fewer of them where the screen is full. Effects are skipped while a key is held or you type fast, and on lines with non-ASCII characters. The cursor and word keys keep whatever they were already bound to.
-
-## Smooth effects (particles)
-
-Every animation style above has a smooth version drawn by a pixel shader, in the text's own color (the `ghost` and `keycap` pause hints stay plain text). **Windows Terminal only.** Choosing a style from inside Windows Terminal turns its smooth version on; `aniterm particles on` turns on every effect, and `aniterm particles off` goes back to the text-character versions.
+A pixel shader draws every style above smoothly, in the text's own color. The `ghost` and `keycap` hints stay plain text.
 
 ```powershell
 aniterm particles on               # every effect
 aniterm particles submit move      # only these
-aniterm particles off
+aniterm particles off              # back to text-character versions
 ```
 
 | effect | when you | you see |
 |---|---|---|
-| `typing` | type | the letter animates in your typing style; with `blur`, several come into focus at once |
-| `tab` | complete | the new text arrives from left to right in your tab style |
-| `history` | press up or down | the recalled command arrives from left to right in your history style |
-| `delete` | delete | the text leaves in your backspace style |
-| `submit` | press Enter | the command blurs away from right to left, then returns |
+| `typing` | type | your typing style |
+| `tab` | complete | your tab style, left to right |
+| `history` | press up or down | your history style, left to right |
+| `delete` | delete | your backspace style |
+| `submit` | press Enter | the command blurs away, then returns |
 | `move` | move the cursor | a smear follows the cursor |
 | `select` | select | a band of light crosses the selection |
 
-Each effect you turn on replaces that event's text animation or power effect. Text keeps its own color; the cursor smear and selection light follow your theme. `aniterm speed` applies.
+- Choosing a style inside Windows Terminal turns on its smooth version.
+- Each effect replaces that event's text animation or power effect.
+- This sets `experimental.pixelShaderPath` in Windows Terminal. A shader of your own is never replaced.
+- While an effect runs, eight cells at the top right carry instructions to the shader.
+- Lines with non-ASCII characters or several rows of input are not animated.
+- The Enter effect delays the command by 0.65 s at speed 1.
 
-- Turning particles on sets `experimental.pixelShaderPath` for every profile in Windows Terminal's `settings.json` (backed up first). A pixel shader of your own is never replaced. `aniterm particles off` clears it.
-- While an effect runs, aniterm uses eight cells at the top right to tell the shader what to draw, and puts them back afterwards.
-- Lines with non-ASCII characters or several rows of input are not animated. A key press ends the running effect, except that typed letters carry on animating as you type.
-- The effect on Enter delays the command by its length (0.65 s at speed 1).
+## Power mode
+
+On by default. `aniterm power off` turns it off.
+
+| when you | you see |
+|---|---|
+| type | the letter flashes and sparks fly off the cursor |
+| delete | a red burst |
+| move (arrows, Home, End, Ctrl+arrows) | a trail across the text you jumped over |
+| select (Shift+arrows, Shift+Home/End, Ctrl+A) | a bright wave across the selection |
+
+Colors follow your theme. Sparks never cover text. Effects are skipped while you type fast and on lines with non-ASCII characters. Your key bindings are kept.
 
 ## Themes and opacity
 
 ```powershell
-aniterm theme                  # list themes, then pick one and an opacity
-aniterm theme dracula          # set a theme
-aniterm theme nord 80          # theme and opacity together
+aniterm theme                  # pick from a list with color swatches
+aniterm theme nord 80          # theme, and optionally opacity
 aniterm opacity 70             # 0 to 100, theme unchanged
-aniterm theme off              # put your earlier colors and opacity back
+aniterm theme off              # restore your earlier colors and opacity
 ```
 
-Themes: `tornedo`, `mocha`, `latte`, `macchiato`, `frappe`, `nord`, `tokyonight`, `dracula`, `gruvbox`, `rosepine`. The palettes come from Tornedo; the Catppuccin, Nord, Tokyo Night, Dracula, Gruvbox and Rose Pine palettes belong to their authors.
+`tornedo`, `mocha`, `latte`, `macchiato`, `frappe`, `nord`, `tokyonight`, `dracula`, `gruvbox`, `rosepine`, `kanagawa`, `kanagawadragon`, `kanagawalotus`, `everforest`, `everforestlight`, `solarized`, `solarizedlight`, `onedark`, `onelight`, `onehalfdark`, `onehalflight`, `monokai`, `monokairemastered`, `ristretto`, `ayu`, `ayumirage`, `ayulight`, `nightowl`, `rosepinemoon`, `rosepinedawn`, `githubdark`, `githublight`, `nightfox`, `carbonfox`, `materialocean`, `flexoki`, `flexokilight`, `synthwave`, `matrix`, `tokyostorm`, `gruvboxlight`, `melange`, `iceberg`, `oxocarbon`, `cyberpunk`, `snazzy`, `cobalt2`, `horizon`, `moonfly`, `zenburn`
 
-Your choice stays until you change it. Themes and opacity **need Windows Terminal**, and aniterm sets them by editing its `settings.json`:
+## Wallpaper
 
-- They become the default for **every profile**, including cmd and Git Bash. A profile with its own color scheme or opacity keeps it, and aniterm names those profiles.
-- Only the color scheme, the opacity and the added `aniterm …` schemes change. Your comments and other settings stay as they were.
-- Before the first change the file is copied to `settings.json.aniterm.bak`.
-- `aniterm theme off` and `aniterm uninstall` restore the earlier color scheme and opacity. The added schemes stay in the list.
-- Whether a see-through background is also blurred is your own `useAcrylic` setting.
+```powershell
+aniterm wallpaper C:\pics\hills.jpg          # the picture as it is
+aniterm wallpaper desktop 40                 # your desktop wallpaper
+aniterm wallpaper C:\pics\hills.jpg ascii    # ASCII art in the picture's colors
+aniterm wallpaper desktop ascii-theme        # ASCII art in your theme's accent color
+aniterm wallpaper 20                         # change only the transparency
+aniterm wallpaper off                        # restore your earlier background
+```
 
-## Requirements
+The number is **transparency**, not opacity:
 
-PowerShell 7 or Windows PowerShell 5.1 on Windows, with PSReadLine (included with both). cmd.exe and Git Bash are not supported.
+| value | picture |
+|---|---|
+| `0` | fully visible |
+| `20` to `40` | good for ASCII art |
+| `70` | faint (default) |
+| `100` | invisible |
 
-**Scope.** aniterm animates the PowerShell prompt line. Commands you type there, such as `git`, `npm` or `ssh`, are covered. Full-screen programs such as vim, Claude Code or Codex draw their own screen, so they are not animated.
+- Pictures can be PNG, JPEG, GIF, BMP, TIFF or ICO. ASCII art needs PNG, JPEG or GIF (first frame).
+- ASCII art is redrawn when you change the theme.
+- ASCII art from `desktop` is a snapshot. Run the command again after changing your wallpaper.
+- Stretch and alignment follow your Windows Terminal settings.
 
-**Upgrading from 0.2.0 or earlier.** `aniterm install` removes the zsh, bash and fish integrations those versions added.
+## What changes in Windows Terminal
+
+Themes, opacity, wallpapers and smooth effects edit Terminal's `settings.json`:
+
+- They apply to **every profile**. A profile with its own color scheme, opacity or background image keeps it. aniterm names those profiles when you set one.
+- Your comments and other settings stay as they are.
+- The file is first copied to `settings.json.aniterm.bak`.
+- The `off` commands and `aniterm uninstall` undo the changes. Added color schemes stay in the list.
+- Background blur is your own `useAcrylic` setting.
 
 ## Settings
 
-The file is at `%APPDATA%\aniterm\config.json`. `aniterm config` prints the path. Hand edits are checked: unknown keys, unknown styles and out-of-range speeds are reported by `aniterm status` and `aniterm edit`. While the file is invalid, animations stay off, so a typo never breaks your prompt.
+Stored in `%APPDATA%\aniterm\config.json`:
 
 ```json
 {
@@ -146,85 +175,71 @@ The file is at `%APPDATA%\aniterm\config.json`. `aniterm config` prints the path
   "power": true,
   "theme": "dracula",
   "opacity": 80,
+  "wallpaper": { "image": "desktop", "style": "ascii", "transparency": 70 },
   "particles": ["typing", "delete", "tab", "history", "submit", "move", "select"]
 }
 ```
 
-Changes apply on the next keystroke. Nothing needs restarting. The exception: editing `theme`, `opacity` or `particles` here does not change Windows Terminal, so use the commands for those.
-
-## Performance
-
-With text-character animations, each animated keystroke or cursor move starts one short process (`aniterm frames`), a few tens of milliseconds; they are skipped while keys arrive quickly. Smooth effects are drawn by the GPU and start no process per keystroke. Either way, fast typing does not wait for them.
+Edits apply on the next keystroke, except `theme`, `opacity`, `wallpaper` and `particles`: use the commands for those. An invalid file turns animations off, so a typo never breaks your prompt. `aniterm status` shows the error.
 
 ## Commands
 
 | command | does |
 |---|---|
-| `aniterm install` | write the hook and add one marked block to your PowerShell profile |
-| `aniterm uninstall` | remove the hook and block |
-| `aniterm <kind> <style>` | set an animation (`aniterm set <kind> <style>` is the same) |
+| `aniterm install` / `uninstall` | add or remove the PowerShell hook |
+| `aniterm <kind> <style>` | set an animation (same as `aniterm set`) |
 | `aniterm speed <n>` | playback speed |
+| `aniterm on` / `off` | enable or disable |
 | `aniterm power on` / `off` | sparks, glow and cursor trails |
 | `aniterm particles on` / `off` / `<effect...>` | smooth GPU effects |
-| `aniterm theme [name [opacity]]` | pick or set a theme; `theme off` undoes it |
+| `aniterm theme [name [opacity]]` / `theme off` | set or undo a theme |
 | `aniterm opacity <0-100>` | background opacity |
-| `aniterm on` / `aniterm off` | enable or disable |
-| `aniterm styles [--markdown]` | list every animation and style |
+| `aniterm wallpaper <image\|desktop> [0-100] [ascii\|ascii-theme]` | set a wallpaper |
+| `aniterm wallpaper <0-100>` / `off` | change its transparency, or remove it |
+| `aniterm styles [--markdown]` | list animations and styles |
 | `aniterm preview [kind]` | show animations in this terminal |
-| `aniterm status` | show settings and whether the hook is installed |
-| `aniterm edit` / `aniterm config` | edit the file / print its path |
-| `aniterm reset` | restore default animations and turn smooth effects off (theme and opacity stay) |
+| `aniterm status` | show settings and hook state |
+| `aniterm edit` / `config` | edit the settings file, or print its path |
+| `aniterm reset` | default animations, smooth effects off; theme, opacity and wallpaper stay |
 | `aniterm version` | print the version |
 
-The hook stores the path of the binary it was installed with. If you move aniterm, run `aniterm install` again.
+## Limits and performance
+
+- Only the PowerShell prompt line is animated. Commands you run there are covered; full-screen programs such as vim or Claude Code draw their own screen.
+- Text-character animations start one short process per animated keystroke (a few tens of milliseconds). Smooth effects start none. Fast typing never waits.
+- The hook stores the path of aniterm. If you move it, run `aniterm install` again.
 
 ## Uninstall
 
 ```powershell
-aniterm uninstall      # removes the hook and profile block, and restores Windows Terminal
+aniterm uninstall
 ```
 
-Then delete `%LOCALAPPDATA%\Programs\aniterm` and remove that folder from your user PATH. `aniterm config` prints where the settings file is if you want it gone too.
+This removes the hook and restores Windows Terminal. Then delete `%LOCALAPPDATA%\Programs\aniterm` and remove it from your user PATH. `aniterm config` shows where your settings file is.
 
 ## Development
 
 ```powershell
 go test ./...
-```
-
-```powershell
 go build -o aniterm.exe ./cmd/aniterm
-```
-
-```powershell
+pip install pywinpty
 python test/shell/pwsh_test.py aniterm.exe internal/hooks/scripts/aniterm.ps1
 ```
 
-The last one drives real PowerShell windows and needs `pip install pywinpty`.
-
-Layout:
-
-```
-cmd/aniterm/            command-line entry point
-internal/styles/      the one list of kinds and styles (docs and validation read it)
-internal/config/      load, validate and save the JSON settings
-internal/frames/     turns "line A became line B" into timed frames and effects
-internal/theme/      color themes and the Windows Terminal settings edit
-internal/hooks/      the PowerShell script and particle shader (embedded)
-internal/install/    writes the hook and edits profiles, reversibly
-install.ps1           irm installer for Windows
-```
-
-The hook passes the old and new line to `aniterm frames` and plays the result. The animation logic lives in Go.
+| path | holds |
+|---|---|
+| `cmd/aniterm` | command line |
+| `internal/styles` | the one list of kinds and styles |
+| `internal/config` | the JSON settings |
+| `internal/frames` | turns "line A became line B" into timed frames and effects |
+| `internal/theme` | themes and Windows Terminal edits |
+| `internal/wallpaper` | ASCII art rendering |
+| `internal/hooks` | PowerShell script and shader (embedded) |
+| `internal/install` | writes the hook and edits profiles, reversibly |
+| `install.ps1` | installer |
 
 ## License
 
-Copyright (C) 2026 debarjunthakur.
+[MIT](LICENSE).
 
-aniterm is free software under the [GNU General Public License, version 3](LICENSE) or any later version. In short:
-
-- You may use it for anything, free of charge, and change it as you like.
-- If you share it, changed or not, you must keep the copyright and license notices and offer the source code under the same license. It cannot be turned into closed-source software.
-- It comes with no warranty.
-
-The [LICENSE](LICENSE) file is the binding text. Versions up to and including 1.0.0 were published as MIT.
+The first ten themes come from Tornedo, the rest from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), both MIT. Each palette belongs to its theme's author. Where a selection color would hide selected text, aniterm uses a dimmer one.
