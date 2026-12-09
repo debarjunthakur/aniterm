@@ -1,5 +1,4 @@
-// Package styles is the single source of truth for animation kinds and styles.
-// The CLI, config validation, shell hooks and docs all read from here.
+// Package styles lists the animation kinds and their styles.
 package styles
 
 import (
@@ -11,16 +10,14 @@ import (
 type Kind string
 
 const (
-	Typing     Kind = "typing"     // a character is typed
-	Backspace  Kind = "backspace"  // a character is deleted
-	Completion Kind = "completion" // tab completion inserts text
-	History    Kind = "history"    // up/down arrows swap in another command
+	Typing     Kind = "typing"
+	Backspace  Kind = "backspace"
+	Completion Kind = "completion"
+	History    Kind = "history"
 )
 
-// Kinds lists every kind in display order.
 var Kinds = []Kind{Typing, Backspace, Completion, History}
 
-// Style is one selectable animation for a kind.
 type Style struct {
 	Name        string
 	Description string
@@ -90,17 +87,14 @@ func ParseKind(s string) (Kind, error) {
 	return "", fmt.Errorf("unknown animation %q; choose one of: typing, backspace, completion, history (aliases: tab, delete, up/down)", s)
 }
 
-// For returns the styles available for a kind.
 func For(k Kind) []Style {
 	return registry[k]
 }
 
-// Default returns the style a kind uses on a fresh install.
 func Default(k Kind) string {
 	return defaults[k]
 }
 
-// Lookup finds a style by name for a kind.
 func Lookup(k Kind, name string) (Style, error) {
 	for _, s := range registry[k] {
 		if s.Name == name {

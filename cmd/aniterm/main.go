@@ -334,7 +334,6 @@ func cmdStyles(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// samples are the example edits used by preview, one per kind.
 var samples = map[styles.Kind][2]string{
 	styles.Typing:     {"hello, wor", "hello, world"},
 	styles.Backspace:  {"hello, world", "hello, wor"},

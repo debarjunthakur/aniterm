@@ -1,7 +1,5 @@
-// Package frames turns "line A became line B" into a short list of timed frames.
-// Shells do not compute animation themselves: they pass the before and after
-// lines here and play back whatever comes out. That keeps the logic in one
-// tested place and out of the PowerShell hook.
+// Package frames turns "line A became line B" into timed frames, so that the
+// PowerShell hook only has to play them back.
 package frames
 
 import (
@@ -22,15 +20,13 @@ const (
 	particleDust = ".:'`,*"
 )
 
-// Frame is one line state to draw, followed by a pause.
 type Frame struct {
-	CharCursor int    // cursor position in characters
-	ByteCursor int    // cursor position in bytes
-	DelayMs    int    // pause after drawing this frame
-	Text       string // full line contents
+	CharCursor int
+	ByteCursor int
+	DelayMs    int
+	Text       string
 }
 
-// Input is the transition to animate.
 type Input struct {
 	From   string
 	To     string

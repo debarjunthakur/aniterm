@@ -17,7 +17,6 @@ type Theme struct {
 	Black, Red, Green, Yellow, Blue, Magenta, Cyan, White string
 }
 
-// List is every theme in display order.
 var List = []Theme{
 	{"tornedo", "Tornedo", "#0e0e11", "#e8e8ea", "#8f7225", "#3a3320", "#f2c14e",
 		"#26262e", "#d96a5f", "#7fbf7f", "#f2c14e", "#6f9fd8", "#a98cc4", "#5fb0c0", "#e8e8ea"},

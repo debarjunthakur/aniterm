@@ -33,17 +33,14 @@ var Themes = []string{"tornedo", "mocha", "latte", "macchiato", "frappe", "nord"
 // ParticleEvents are what can be drawn with particles, each on its own.
 var ParticleEvents = []string{"typing", "delete", "tab", "history", "submit", "move", "select"}
 
-// WallpaperStyles are the picture as it is, or redrawn as ASCII art in its own or the theme's colors.
 var WallpaperStyles = []string{"image", "ascii", "ascii-theme"}
 
-// Wallpaper is the picture behind the terminal's text.
 type Wallpaper struct {
 	Image        string `json:"image"` // a file, or "desktop"
 	Style        string `json:"style"`
 	Transparency int    `json:"transparency"` // 0 fully visible, 100 invisible
 }
 
-// Animations maps each kind to the chosen style name.
 type Animations struct {
 	Typing     string `json:"typing"`
 	Backspace  string `json:"backspace"`
@@ -51,7 +48,6 @@ type Animations struct {
 	History    string `json:"history"`
 }
 
-// Config is the on-disk settings file.
 type Config struct {
 	Version    int        `json:"version"`
 	Enabled    bool       `json:"enabled"`
@@ -64,7 +60,6 @@ type Config struct {
 	Wallpaper  *Wallpaper `json:"wallpaper,omitempty"` // nil: left alone
 }
 
-// Default returns the settings a fresh install starts with.
 func Default() Config {
 	return Config{
 		Version: CurrentVersion,
@@ -123,7 +118,6 @@ func Load(path string) (Config, error) {
 	return c, nil
 }
 
-// Validate checks every field against the style registry and speed bounds.
 func (c Config) Validate() error {
 	if c.Version == 0 {
 		c.Version = CurrentVersion
@@ -156,7 +150,6 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// Style returns the chosen style name for a kind.
 func (c Config) Style(k styles.Kind) string {
 	switch k {
 	case styles.Typing:
@@ -171,7 +164,6 @@ func (c Config) Style(k styles.Kind) string {
 	return ""
 }
 
-// SetStyle changes one kind's style after checking that it exists.
 func (c *Config) SetStyle(k styles.Kind, name string) error {
 	if _, err := styles.Lookup(k, name); err != nil {
 		return err
@@ -189,7 +181,6 @@ func (c *Config) SetStyle(k styles.Kind, name string) error {
 	return nil
 }
 
-// SetSpeed changes the playback multiplier after checking its bounds.
 func (c *Config) SetSpeed(v float64) error {
 	if v < MinSpeed || v > MaxSpeed {
 		return fmt.Errorf("speed must be between %g and %g", MinSpeed, MaxSpeed)
@@ -198,7 +189,6 @@ func (c *Config) SetSpeed(v float64) error {
 	return nil
 }
 
-// Save writes the config atomically: temp file, then rename.
 func Save(path string, c Config) error {
 	if err := c.Validate(); err != nil {
 		return err

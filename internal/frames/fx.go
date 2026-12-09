@@ -21,7 +21,6 @@ const (
 	sparkSet  = "*+.'`~"
 )
 
-// Event is what happened at the cursor.
 type Event string
 
 const (
@@ -43,7 +42,6 @@ type Palette struct {
 	Bg, Accent, Hot, Second string
 }
 
-// Paint is one effect frame: raw terminal output, then a pause.
 type Paint struct {
 	DelayMs int
 	Ansi    string

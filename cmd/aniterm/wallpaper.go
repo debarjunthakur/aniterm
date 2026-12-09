@@ -29,8 +29,6 @@ func transparencyOf(arg string) (int, bool) {
 	return n, err == nil && n >= 0 && n <= 100
 }
 
-// cmdWallpaper handles "wallpaper <picture> [transparency] [style]", "wallpaper <transparency>"
-// and "wallpaper off". With no arguments it shows the current setting.
 func cmdWallpaper(args []string, stdout, stderr io.Writer) int {
 	c, ok := loadOrFail(stderr)
 	if !ok {
@@ -99,7 +97,6 @@ func pictureArg(arg string) (string, error) {
 	return path, nil
 }
 
-// showWallpaper puts w behind the terminal's text, drawing it first for the ASCII styles.
 func showWallpaper(themeName string, w config.Wallpaper, stdout io.Writer) error {
 	paths := theme.SettingsPaths()
 	if len(paths) == 0 {
@@ -112,7 +109,7 @@ func showWallpaper(themeName string, w config.Wallpaper, stdout io.Writer) error
 			return err
 		}
 	} else if image == "desktop" {
-		image = "desktopWallpaper" // Terminal's own name for it
+		image = "desktopWallpaper"
 	}
 	for _, p := range paths {
 		overriding, err := theme.SetWallpaper(p, image, w.Transparency)

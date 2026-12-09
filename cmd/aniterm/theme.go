@@ -107,7 +107,6 @@ func noteOverrides(w io.Writer, profiles []string) {
 	}
 }
 
-// restoreTerminal puts the colors and opacity back as they were and forgets the choice.
 func restoreTerminal(c *config.Config) error {
 	var errs []error
 	for _, p := range theme.SettingsPaths() {
@@ -129,7 +128,6 @@ func themeOff(c config.Config, stdout, stderr io.Writer) int {
 	return save(c, stdout, stderr, "theme off: your earlier colors and opacity are back")
 }
 
-// rgb reads a #rrggbb color.
 func rgb(hex string) color.NRGBA {
 	n, _ := strconv.ParseUint(hex[1:], 16, 32)
 	return color.NRGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}

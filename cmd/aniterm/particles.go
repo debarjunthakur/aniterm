@@ -64,7 +64,6 @@ func cmdParticles(args []string, stdout, stderr io.Writer) int {
 	return save(c, stdout, stderr, "particles: "+particleList(c))
 }
 
-// useShader puts the shader into Windows Terminal, or takes it out.
 func useShader(on bool) error {
 	paths := theme.SettingsPaths()
 	shader := ""

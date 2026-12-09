@@ -28,7 +28,6 @@ type Env struct {
 	LookPath func(string) (string, error)
 }
 
-// DefaultEnv uses the real system.
 func DefaultEnv(binPath string) (Env, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -38,7 +37,7 @@ func DefaultEnv(binPath string) (Env, error) {
 		Home:     home,
 		DataDir:  dataDir(home),
 		BinPath:  binPath,
-		LookPath: lookPath,
+		LookPath: exec.LookPath,
 	}, nil
 }
 
@@ -55,13 +54,11 @@ func dataDir(home string) string {
 	return filepath.Join(base, "aniterm")
 }
 
-// Action records what happened to one file.
 type Action struct {
-	Path   string // file that was changed
-	Status string // human-readable outcome
+	Path   string
+	Status string
 }
 
-// Install writes the hook file and adds the profile block.
 func Install(env Env) ([]Action, error) {
 	out, err := removeLegacy(env)
 	if err != nil {
@@ -108,7 +105,6 @@ func WriteShader(dataDir string) (string, error) {
 	return path, os.WriteFile(path, hooks.Shader, 0o644)
 }
 
-// Uninstall removes the profile blocks and hook files.
 func Uninstall(env Env) ([]Action, error) {
 	out, err := removeLegacy(env)
 	if err != nil {
@@ -190,7 +186,6 @@ func upsertBlock(path, block string) error {
 	return os.WriteFile(path, []byte(cleaned+block), 0o644)
 }
 
-// removeBlock deletes the aniterm block from path, reporting whether anything changed.
 func removeBlock(path string) (bool, error) {
 	if !fileExists(path) {
 		return false, nil
@@ -206,7 +201,6 @@ func removeBlock(path string) (bool, error) {
 	return true, os.WriteFile(path, []byte(cleaned), 0o644)
 }
 
-// stripBlock removes every marked block from text.
 func stripBlock(text string) (string, bool) {
 	var out strings.Builder
 	found := false
@@ -243,11 +237,6 @@ func dirExists(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-func lookPath(name string) (string, error) {
-	return exec.LookPath(name)
-}
-
-// DefaultDataDir is where hook files live for the current user.
 func DefaultDataDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {

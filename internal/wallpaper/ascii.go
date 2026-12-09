@@ -99,7 +99,7 @@ func File(src, dir string, tint *color.NRGBA, light bool) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	// shortcut: EXIF rotation is ignored, read it if sideways phone photos matter.
+	// EXIF rotation is ignored.
 	img, _, err := image.Decode(f)
 	if errors.Is(err, image.ErrFormat) {
 		return "", fmt.Errorf("%s: ASCII art needs a PNG, JPEG or GIF picture", src)

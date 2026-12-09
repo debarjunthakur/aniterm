@@ -151,7 +151,7 @@ func Restore(path string, parts Parts, keepBackup bool) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	// shortcut: the added schemes stay in the list, remove them if users ask.
+	// The added color schemes stay in the list.
 	if err := write(path, out); err != nil {
 		return err
 	}
