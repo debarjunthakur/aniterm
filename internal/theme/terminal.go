@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,12 +74,47 @@ func Apply(path string, t *Theme, opacity *int) (overriding []string, err error)
 	if err := write(path, out); err != nil {
 		return nil, err
 	}
-	return overrides(out, t != nil, opacity != nil), nil
+	var keys []string
+	if t != nil {
+		keys = append(keys, "colorScheme")
+	}
+	if opacity != nil {
+		keys = append(keys, "opacity")
+	}
+	return overrides(out, keys...), nil
 }
 
-// Restore puts back the color scheme (if aniterm's is still selected) and, when
-// restoreOpacity is set, the opacity the file had before aniterm first touched it.
-func Restore(path string, restoreOpacity bool) error {
+// SetWallpaper shows image behind every profile; transparency 0 is fully visible and
+// 100 invisible. Like Apply, it backs up first and returns the overriding profiles.
+func SetWallpaper(path, image string, transparency int) (overriding []string, err error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	strength := strconv.FormatFloat(float64(100-transparency)/100, 'g', -1, 64)
+	out, err := set(src, quote(image), "profiles", "defaults", "backgroundImage")
+	if err == nil {
+		out, err = set(out, []byte(strength), "profiles", "defaults", "backgroundImageOpacity")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := backup(path, src); err != nil {
+		return nil, err
+	}
+	if err := write(path, out); err != nil {
+		return nil, err
+	}
+	return overrides(out, "backgroundImage"), nil
+}
+
+// Parts names the settings Restore should put back.
+type Parts struct{ Scheme, Opacity, Wallpaper bool }
+
+// Restore puts the named settings back as they were before aniterm first touched the
+// file. The color scheme is only replaced while aniterm's is still selected. Pass
+// keepBackup while any other aniterm setting remains, so it can be undone later.
+func Restore(path string, parts Parts, keepBackup bool) error {
 	original, err := os.ReadFile(path + backupSuffix)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -92,27 +128,35 @@ func Restore(path string, restoreOpacity bool) error {
 	}
 	before, now := defaultsOf(original), defaultsOf(src)
 	out := src
-	if name, _ := now["colorScheme"].(string); strings.HasPrefix(name, prefix) {
-		value := []byte(`"Campbell"`) // Windows Terminal's own default
-		if v, ok := before["colorScheme"]; ok {
+	// back puts key's earlier value in place, or fallback if it had none.
+	back := func(key, fallback string) {
+		value := []byte(fallback)
+		if v, ok := before[key]; ok {
 			value, _ = json.Marshal(v)
 		}
-		if out, err = set(out, value, "profiles", "defaults", "colorScheme"); err != nil {
-			return err
+		if err == nil {
+			out, err = set(out, value, "profiles", "defaults", key)
 		}
 	}
-	if restoreOpacity {
-		value := []byte("100")
-		if v, ok := before["opacity"]; ok {
-			value, _ = json.Marshal(v)
-		}
-		if out, err = set(out, value, "profiles", "defaults", "opacity"); err != nil {
-			return err
-		}
+	if name, _ := now["colorScheme"].(string); parts.Scheme && strings.HasPrefix(name, prefix) {
+		back("colorScheme", `"Campbell"`) // Windows Terminal's own default
+	}
+	if parts.Opacity {
+		back("opacity", "100")
+	}
+	if parts.Wallpaper {
+		back("backgroundImage", "null")
+		back("backgroundImageOpacity", "1")
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	// shortcut: the added schemes stay in the list, remove them if users ask.
 	if err := write(path, out); err != nil {
 		return err
+	}
+	if keepBackup {
+		return nil
 	}
 	return os.Remove(path + backupSuffix)
 }
@@ -352,14 +396,12 @@ func defaultsOf(src []byte) map[string]any {
 }
 
 // overrides names the profiles that set their own value, which wins over the default.
-func overrides(src []byte, scheme, opacity bool) []string {
+func overrides(src []byte, keys ...string) []string {
 	var s settings
 	_ = json.Unmarshal(blank(src), &s)
 	var out []string
 	for _, p := range s.Profiles.List {
-		_, a := p["colorScheme"]
-		_, b := p["opacity"]
-		if (a && scheme) || (b && opacity) {
+		if slices.ContainsFunc(keys, func(k string) bool { _, ok := p[k]; return ok }) {
 			name, _ := p["name"].(string)
 			out = append(out, name)
 		}

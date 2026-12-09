@@ -23,10 +23,25 @@ const (
 )
 
 // Themes are the names the theme field accepts. The theme package has their colors.
-var Themes = []string{"tornedo", "mocha", "latte", "macchiato", "frappe", "nord", "tokyonight", "dracula", "gruvbox", "rosepine"}
+var Themes = []string{"tornedo", "mocha", "latte", "macchiato", "frappe", "nord", "tokyonight", "dracula", "gruvbox", "rosepine",
+	"kanagawa", "kanagawadragon", "kanagawalotus", "everforest", "everforestlight", "solarized", "solarizedlight", "onedark",
+	"onelight", "onehalfdark", "onehalflight", "monokai", "monokairemastered", "ristretto", "ayu", "ayumirage",
+	"ayulight", "nightowl", "rosepinemoon", "rosepinedawn", "githubdark", "githublight", "nightfox", "carbonfox",
+	"materialocean", "flexoki", "flexokilight", "synthwave", "matrix", "tokyostorm", "gruvboxlight", "melange",
+	"iceberg", "oxocarbon", "cyberpunk", "snazzy", "cobalt2", "horizon", "moonfly", "zenburn"}
 
 // ParticleEvents are what can be drawn with particles, each on its own.
 var ParticleEvents = []string{"typing", "delete", "tab", "history", "submit", "move", "select"}
+
+// WallpaperStyles are the picture as it is, or redrawn as ASCII art in its own or the theme's colors.
+var WallpaperStyles = []string{"image", "ascii", "ascii-theme"}
+
+// Wallpaper is the picture behind the terminal's text.
+type Wallpaper struct {
+	Image        string `json:"image"` // a file, or "desktop"
+	Style        string `json:"style"`
+	Transparency int    `json:"transparency"` // 0 fully visible, 100 invisible
+}
 
 // Animations maps each kind to the chosen style name.
 type Animations struct {
@@ -46,6 +61,7 @@ type Config struct {
 	Theme      string     `json:"theme,omitempty"`   // empty: the terminal's colors are left alone
 	Opacity    *int       `json:"opacity,omitempty"` // nil: left alone
 	Particles  []string   `json:"particles,omitempty"`
+	Wallpaper  *Wallpaper `json:"wallpaper,omitempty"` // nil: left alone
 }
 
 // Default returns the settings a fresh install starts with.
@@ -123,6 +139,9 @@ func (c Config) Validate() error {
 	}
 	if c.Theme != "" && !slices.Contains(Themes, c.Theme) {
 		return fmt.Errorf("unknown theme %q; choose one of: %s", c.Theme, strings.Join(Themes, ", "))
+	}
+	if w := c.Wallpaper; w != nil && (w.Image == "" || !slices.Contains(WallpaperStyles, w.Style) || w.Transparency < 0 || w.Transparency > 100) {
+		return fmt.Errorf("wallpaper needs an image, a style (%s) and a transparency from 0 to 100", strings.Join(WallpaperStyles, ", "))
 	}
 	for _, e := range c.Particles {
 		if !slices.Contains(ParticleEvents, e) {

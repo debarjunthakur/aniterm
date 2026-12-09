@@ -22,7 +22,7 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "1.0.0-dev"
+var version = "1.1.1-dev"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -43,6 +43,9 @@ Usage:
   aniterm theme                 pick a theme and opacity from a list
   aniterm theme <name> [0-100]  set the theme (and opacity); "theme off" undoes it
   aniterm opacity <0-100>       how solid the terminal background is
+  aniterm wallpaper <image|desktop> [0-100] [ascii|ascii-theme]
+                                picture behind the text; the number is its transparency
+  aniterm wallpaper <0-100>     change the transparency; "wallpaper off" undoes it
   aniterm styles                list every animation and style
   aniterm preview [kind]        show an animation in this terminal
   aniterm status                show current settings and whether the hook is installed
@@ -91,6 +94,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return fail(stderr, "usage: aniterm opacity <0-100>")
 		}
 		return cmdTheme([]string{"", rest[0]}, stdin, stdout, stderr)
+	case "wallpaper":
+		return cmdWallpaper(rest, stdout, stderr)
 	case "status":
 		return cmdStatus(stdout, stderr)
 	case "preview":
@@ -298,13 +303,13 @@ func cmdPower(args []string, stdout, stderr io.Writer) int {
 	return save(c, stdout, stderr, "power mode "+args[0])
 }
 
-// cmdReset restores the animation settings. The theme stays, since the terminal still has it.
+// cmdReset restores the animation settings. Theme and wallpaper stay, since the terminal still has them.
 func cmdReset(stdout, stderr io.Writer) int {
 	c := config.Default()
 	if old, err := config.Load(config.Path()); err == nil {
-		c.Theme, c.Opacity = old.Theme, old.Opacity
+		c.Theme, c.Opacity, c.Wallpaper = old.Theme, old.Opacity, old.Wallpaper
 	}
-	return save(c, stdout, stderr, "settings restored to defaults (theme and opacity kept)")
+	return save(c, stdout, stderr, "settings restored to defaults (theme, opacity and wallpaper kept)")
 }
 
 func cmdStyles(args []string, stdout io.Writer) int {
@@ -407,6 +412,7 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "power:      %s\ntheme:      %s\nopacity:    %s\n", power, name, opacity)
 	fmt.Fprintf(stdout, "particles:  %s\n", particleList(c))
+	fmt.Fprintf(stdout, "wallpaper:  %s\n", describeWallpaper(c.Wallpaper))
 	status := "not installed"
 	if _, err := os.Stat(filepath.Join(install.DefaultDataDir(), "hooks", hooks.FileName)); err == nil {
 		status = "installed"
@@ -498,9 +504,17 @@ func cmdUninstall(stdout, stderr io.Writer) int {
 			return fail(stderr, err.Error())
 		}
 	}
-	if c, err := config.Load(config.Path()); err == nil && (c.Theme != "" || c.Opacity != nil) {
-		if code := themeOff(c, stdout, stderr); code != 0 {
-			return code
+	if c, err := config.Load(config.Path()); err == nil {
+		if c.Wallpaper != nil {
+			if code := wallpaperOff(c, stdout, stderr); code != 0 {
+				return code
+			}
+			c.Wallpaper = nil
+		}
+		if c.Theme != "" || c.Opacity != nil {
+			if code := themeOff(c, stdout, stderr); code != 0 {
+				return code
+			}
 		}
 	}
 	fmt.Fprintln(stdout, "Done. Your settings file was kept; delete it with: rm \""+config.Path()+"\"")

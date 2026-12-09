@@ -2,9 +2,11 @@ package theme
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -68,7 +70,7 @@ func TestApplyAndRestore(t *testing.T) {
 			t.Errorf("lost %q", keep)
 		}
 	}
-	if err := Restore(path, true); err != nil {
+	if err := Restore(path, Parts{Scheme: true, Opacity: true}, false); err != nil {
 		t.Fatal(err)
 	}
 	_, def, _ = parse(t, path)
@@ -116,9 +118,37 @@ func TestBrokenFileIsLeftAlone(t *testing.T) {
 	}
 }
 
+// contrast is the WCAG contrast ratio of two #rrggbb colors.
+func contrast(a, b string) float64 {
+	lum := func(hex string) (l float64) {
+		n, _ := strconv.ParseUint(hex[1:], 16, 32)
+		for i, weight := range []float64{0.2126, 0.7152, 0.0722} {
+			v := float64(n>>(16-8*i)&255) / 255
+			if v <= 0.04045 {
+				v /= 12.92
+			} else {
+				v = math.Pow((v+0.055)/1.055, 2.4)
+			}
+			l += weight * v
+		}
+		return l
+	}
+	x, y := lum(a), lum(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+
 func TestPalettes(t *testing.T) {
+	if len(List) != 50 {
+		t.Errorf("%d themes, want 50", len(List))
+	}
 	hex := regexp.MustCompile(`^#[0-9a-f]{6}$`)
 	for _, th := range List {
+		if th.Dim == th.Bg || th.Fg == th.Bg {
+			t.Errorf("%s: text would be invisible", th.Name)
+		}
+		if r := contrast(th.Selection, th.Fg); r < 2 {
+			t.Errorf("%s: selected text has contrast %.2f", th.Name, r)
+		}
 		var m map[string]string
 		if err := json.Unmarshal(scheme(th.Name, th), &m); err != nil {
 			t.Fatal(err)
@@ -142,5 +172,54 @@ func TestConfigNamesMatch(t *testing.T) {
 		if config.Themes[i] != th.Name {
 			t.Errorf("config.Themes[%d] = %q, want %q", i, config.Themes[i], th.Name)
 		}
+	}
+}
+
+// Turning the theme off must not lose what the wallpaper needs to be undone, and the reverse.
+func TestWallpaperAndThemeUndoSeparately(t *testing.T) {
+	path := fixture(t, sample)
+	nord, _ := Lookup("nord")
+	if _, err := Apply(path, &nord, nil); err != nil {
+		t.Fatal(err)
+	}
+	over, err := SetWallpaper(path, `C:\pics\a.png`, 70)
+	if err != nil || len(over) != 0 {
+		t.Fatal(over, err)
+	}
+	_, def, _ := parse(t, path)
+	if def["backgroundImage"] != `C:\pics\a.png` || def["backgroundImageOpacity"] != 0.3 || def["opacity"] != float64(70) {
+		t.Fatalf("defaults = %v", def)
+	}
+	if err := Restore(path, Parts{Scheme: true}, true); err != nil {
+		t.Fatal(err)
+	}
+	_, def, _ = parse(t, path)
+	if def["colorScheme"] != "Batman" || def["backgroundImage"] != `C:\pics\a.png` {
+		t.Fatalf("after theme off: %v", def)
+	}
+	if err := Restore(path, Parts{Wallpaper: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	text, def, _ := parse(t, path)
+	if def["backgroundImage"] != nil || def["backgroundImageOpacity"] != float64(1) || !strings.Contains(text, "// my comment") {
+		t.Fatalf("after wallpaper off: %v", def)
+	}
+	if _, err := os.Stat(path + backupSuffix); err == nil {
+		t.Error("backup left behind")
+	}
+}
+
+func TestWallpaperRestoresYourOwnImage(t *testing.T) {
+	path := fixture(t, `{"profiles":{"defaults":{"backgroundImage":"mine.jpg","backgroundImageOpacity":0.5},"list":[{"name":"cmd","backgroundImage":"x.png"}]}}`)
+	over, err := SetWallpaper(path, "desktopWallpaper", 0)
+	if err != nil || len(over) != 1 || over[0] != "cmd" {
+		t.Fatal(over, err)
+	}
+	if err := Restore(path, Parts{Wallpaper: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	_, def, _ := parse(t, path)
+	if def["backgroundImage"] != "mine.jpg" || def["backgroundImageOpacity"] != 0.5 {
+		t.Fatalf("defaults = %v", def)
 	}
 }

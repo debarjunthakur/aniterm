@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"strconv"
 	"strings"
@@ -92,18 +93,25 @@ func applyTheme(c config.Config, t *theme.Theme, opacity *int, stdout, stderr io
 			return 1
 		}
 		fmt.Fprintln(stdout, "updated:", p)
-		if len(overriding) > 0 {
-			fmt.Fprintf(stdout, "note: these profiles have their own setting, which wins: %s\n", strings.Join(overriding, ", "))
-		}
+		noteOverrides(stdout, overriding)
+	}
+	if t != nil {
+		redrawWallpaper(c, stderr)
 	}
 	return save(c, stdout, stderr, strings.Join(msg, ", "))
 }
 
-// restoreTerminal puts Windows Terminal back as it was and forgets the choice.
+func noteOverrides(w io.Writer, profiles []string) {
+	if len(profiles) > 0 {
+		fmt.Fprintf(w, "note: these profiles have their own setting, which wins: %s\n", strings.Join(profiles, ", "))
+	}
+}
+
+// restoreTerminal puts the colors and opacity back as they were and forgets the choice.
 func restoreTerminal(c *config.Config) error {
 	var errs []error
 	for _, p := range theme.SettingsPaths() {
-		errs = append(errs, theme.Restore(p, c.Opacity != nil))
+		errs = append(errs, theme.Restore(p, theme.Parts{Scheme: true, Opacity: c.Opacity != nil}, c.Wallpaper != nil))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -117,20 +125,27 @@ func themeOff(c config.Config, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "aniterm: cannot restore Windows Terminal:", err)
 		return 1
 	}
+	redrawWallpaper(c, stderr)
 	return save(c, stdout, stderr, "theme off: your earlier colors and opacity are back")
+}
+
+// rgb reads a #rrggbb color.
+func rgb(hex string) color.NRGBA {
+	n, _ := strconv.ParseUint(hex[1:], 16, 32)
+	return color.NRGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}
 }
 
 func listThemes(w io.Writer, c config.Config) {
 	swatch := func(hex string) string {
-		n, _ := strconv.ParseUint(hex[1:], 16, 32)
-		return fmt.Sprintf("\x1b[48;2;%d;%d;%dm  \x1b[0m", n>>16&255, n>>8&255, n&255)
+		c := rgb(hex)
+		return fmt.Sprintf("\x1b[48;2;%d;%d;%dm  \x1b[0m", c.R, c.G, c.B)
 	}
 	for i, t := range theme.List {
 		mark := " "
 		if t.Name == c.Theme {
 			mark = "*"
 		}
-		fmt.Fprintf(w, "%s %2d  %-11s %-21s ", mark, i+1, t.Name, t.Label)
+		fmt.Fprintf(w, "%s %2d  %-17s %-21s ", mark, i+1, t.Name, t.Label)
 		for _, hex := range []string{t.Bg, t.Fg, t.Accent, t.Red, t.Green, t.Blue, t.Magenta, t.Cyan} {
 			fmt.Fprint(w, swatch(hex))
 		}
