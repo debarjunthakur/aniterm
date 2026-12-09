@@ -1,0 +1,90 @@
+:root {
+  --bg: #f5f4ef;
+  --panel: #ebe9e2;
+  --text: #171717;
+  --dim: #55534e;
+  --line: #d9d6cd;
+  --accent: #ff5f1f;
+  --head: "Stack Sans Notch", "Poppins", sans-serif;
+  --body: "Poppins", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #161616;
+  --panel: #202020;
+  --text: #edebe5;
+  --dim: #a9a69e;
+  --line: #313130;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-padding-top: 80px; }
+body { background: var(--bg); color: var(--text); font: 400 15px/1.7 var(--body); }
+
+header {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: 64px; padding: 0 24px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font: 700 22px var(--head); text-decoration: none; }
+.logo { width: 34px; height: 34px; }
+.actions { display: flex; gap: 8px; }
+.button {
+  padding: 6px 14px;
+  font: 500 13px/1.6 var(--body); color: var(--text); text-decoration: none; white-space: nowrap;
+  background: transparent; border: 1px solid var(--text); border-radius: 6px; cursor: pointer;
+}
+.button:hover { background: var(--text); color: var(--bg); }
+
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+nav { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px); overflow-y: auto; padding: 28px 16px; }
+nav ul { list-style: none; }
+nav a { display: block; padding: 5px 10px; color: var(--dim); text-decoration: none; border-left: 2px solid transparent; }
+nav a:hover { color: var(--text); border-left-color: var(--accent); }
+
+main { padding: 40px 32px 80px; max-width: 880px; }
+section + section { margin-top: 64px; }
+h1, h2, h3, h4 { font-family: var(--head); font-weight: 700; line-height: 1.25; }
+h1 { font-size: clamp(30px, 4.5vw, 44px); margin-bottom: 16px; }
+h2 { font-size: 28px; margin-bottom: 12px; }
+h3 { font-size: 19px; margin: 28px 0 10px; }
+h4 { font-size: 15px; }
+p, main > section > ul:not(.themes) { margin-bottom: 14px; max-width: 70ch; }
+main > section > ul:not(.themes) { padding-left: 20px; }
+.lead { font-size: 17px; color: var(--dim); }
+
+a { color: inherit; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+code { font-family: var(--body); font-size: 13.5px; background: var(--panel); border-radius: 4px; padding: 1px 6px; }
+pre { background: var(--panel); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; overflow-x: auto; }
+pre code { padding: 0; background: none; }
+
+.scroll { overflow-x: auto; margin-bottom: 16px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; font-size: 13px; }
+
+.themes { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.themes > li { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.themes code { display: inline-block; margin: 4px 0 10px; font-size: 12px; }
+.swatches { list-style: none; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.swatches li { aspect-ratio: 1; border-radius: 4px; border: 1px solid var(--line); }
+/* kept for screen readers */
+.swatches span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+footer { display: flex; gap: 20px; margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--dim); }
+
+@media (max-width: 760px) {
+  header { padding: 0 14px; }
+  .brand { font-size: 18px; }
+  .logo { width: 28px; height: 28px; }
+  .button { padding: 5px 9px; font-size: 12px; }
+  html { scroll-padding-top: 120px; }
+  .layout { display: block; }
+  nav { top: 64px; z-index: 1; max-height: none; padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav ul { display: flex; gap: 4px; overflow-x: auto; white-space: nowrap; }
+  main { padding: 28px 16px 60px; }
+}
