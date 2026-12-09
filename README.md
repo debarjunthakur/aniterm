@@ -2,6 +2,8 @@
 
 Animations, themes and wallpapers for PowerShell on Windows.
 
+![aniterm demo: typing, delete, completion and history effects, wallpapers and themes](src/aniterm-demo.gif)
+
 - Short effects for typing, deleting, tab completion and history
 - Smooth GPU effects in Windows Terminal
 - Power mode: sparks and cursor trails
